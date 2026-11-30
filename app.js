@@ -352,16 +352,19 @@
     const pill = document.getElementById("aiStatusPill");
     const text = document.getElementById("aiStatusText");
     const logoutBtn = document.getElementById("logoutTeacherBtn");
+    const settingsBtn = document.getElementById("openSettingsBtn");
     const teacher = getCurrentTeacher();
 
     if (!teacher) {
       pill.classList.remove("is-live");
       text.textContent = "교사 로그인 필요";
       logoutBtn.classList.add("is-hidden");
+      settingsBtn.classList.add("is-hidden");
       return;
     }
 
     logoutBtn.classList.remove("is-hidden");
+    settingsBtn.classList.remove("is-hidden");
     const hasKey = Boolean(teacher.apiKey && teacher.apiKey.trim());
     pill.classList.toggle("is-live", hasKey);
     text.textContent = hasKey
