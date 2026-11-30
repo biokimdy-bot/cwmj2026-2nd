@@ -1076,6 +1076,58 @@
     genBtn.disabled = !allReady || ui.isGenerating;
   }
 
+  async function runWithDelayPrompt(taskLabel, hasApiKey, taskFactory) {
+    if (!hasApiKey) {
+      return taskFactory(undefined);
+    }
+
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const modal = document.getElementById("aiWaitModal");
+    const descEl = document.getElementById("aiWaitModalDesc");
+    const keepBtn = document.getElementById("aiWaitKeepBtn");
+    const builtinBtn = document.getElementById("aiWaitBuiltinBtn");
+
+    let timer = null;
+    let settled = false;
+
+    const closeWaitModal = () => {
+      modal.classList.add("is-hidden");
+      keepBtn.onclick = null;
+      builtinBtn.onclick = null;
+    };
+
+    const schedulePrompt = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (settled) return;
+        descEl.textContent = `${taskLabel} 요청 후 30초가 지났지만 Gemini 서버에서 아직 응답이 오지 않았습니다. 계속 기다리시겠습니까, 아니면 내장 AI로 바로 진행할까요?`;
+        modal.classList.remove("is-hidden");
+
+        keepBtn.onclick = () => {
+          closeWaitModal();
+          if (!settled) schedulePrompt();
+        };
+
+        builtinBtn.onclick = () => {
+          closeWaitModal();
+          if (!settled && controller) {
+            controller.abort();
+          }
+        };
+      }, 30000);
+    };
+
+    schedulePrompt();
+
+    try {
+      return await taskFactory(controller ? controller.signal : undefined);
+    } finally {
+      settled = true;
+      if (timer) clearTimeout(timer);
+      closeWaitModal();
+    }
+  }
+
   async function runSingleActivityAnalysis(sub) {
     if (!sub) return;
     if (ui.analyzingSubIds.size > 0) {
@@ -1090,11 +1142,14 @@
     const model = getActiveModel();
 
     try {
-      const result = await analyzeCompetenciesPerActivity({
-        submissions: [sub],
-        apiKey,
-        model
-      });
+      const result = await runWithDelayPrompt("AI 역량 분석", Boolean(apiKey), (signal) =>
+        analyzeCompetenciesPerActivity({
+          submissions: [sub],
+          apiKey,
+          model,
+          signal
+        })
+      );
       Object.entries(result.bySubmissionId).forEach(([subId, opts]) => {
         ui.competencyOptionsBySub[subId] = opts;
         if (!ui.selectedCompetencyBySub[subId] && opts.length > 0) {
@@ -1179,15 +1234,19 @@
       .join(" · ");
 
     try {
-      const result = await generateSaengibuDraft({
-        pairs,
-        targetArea,
-        lengthMode,
-        teacherMemo,
-        guide: state.guide,
-        apiKey: getActiveApiKey(),
-        model: getActiveModel()
-      });
+      const apiKey = getActiveApiKey();
+      const result = await runWithDelayPrompt("생기부 초안 작성", Boolean(apiKey), (signal) =>
+        generateSaengibuDraft({
+          pairs,
+          targetArea,
+          lengthMode,
+          teacherMemo,
+          guide: state.guide,
+          apiKey,
+          model: getActiveModel(),
+          signal
+        })
+      );
 
       document.getElementById("draftOutputTextarea").value = result.text;
       noticeBar.classList.remove("is-hidden");

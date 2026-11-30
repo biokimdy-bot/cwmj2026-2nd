@@ -761,6 +761,24 @@
     </div>
   </div>
 
+  <!-- Gemini 응답 지연 시 선택 모달 -->
+  <div id="aiWaitModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="aiWaitModalTitle">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-header">
+        <h2 id="aiWaitModalTitle" class="modal-title">Gemini AI 응답이 지연되고 있습니다</h2>
+      </div>
+      <div class="modal-body">
+        <p id="aiWaitModalDesc" class="modal-desc" style="margin:0;line-height:1.6;">
+          30초가 지났지만 Gemini 서버에서 아직 응답이 오지 않았습니다. 계속 기다리시겠습니까, 아니면 내장 AI로 바로 진행할까요?
+        </p>
+        <div class="modal-inline-actions" style="justify-content:flex-end;margin-top:16px;">
+          <button type="button" id="aiWaitBuiltinBtn" class="btn btn-outline">내장 AI 사용하기</button>
+          <button type="button" id="aiWaitKeepBtn" class="btn btn-primary">계속 기다리기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 토스트 알림 -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 

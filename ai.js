@@ -37,7 +37,7 @@
     }
   }
 
-  async function callGemini({ apiKey, model, prompt, expectJson }) {
+  async function callGemini({ apiKey, model, prompt, expectJson, signal }) {
     const cleanKey = (apiKey || "").trim();
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model || "gemini-3.8-flash"
@@ -51,10 +51,6 @@
       generationConfig.maxOutputTokens = 450;
     }
 
-    const timeoutMs = expectJson ? 15000 : 30000;
-    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
-
     let res;
     try {
       res = await fetch(endpoint, {
@@ -63,7 +59,7 @@
           "Content-Type": "application/json",
           "x-goog-api-key": cleanKey
         },
-        signal: controller ? controller.signal : undefined,
+        signal,
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           generationConfig
@@ -71,11 +67,11 @@
       });
     } catch (err) {
       if (err && err.name === "AbortError") {
-        throw new Error(`Gemini 서버 응답 지연(${Math.round(timeoutMs / 1000)}초 초과)`);
+        const cancelErr = new Error("사용자가 내장 AI 전환을 선택했습니다.");
+        cancelErr.isUserCancelled = true;
+        throw cancelErr;
       }
       throw err;
-    } finally {
-      if (timer) clearTimeout(timer);
     }
 
     if (!res.ok) {
@@ -98,7 +94,7 @@
     return text.trim();
   }
 
-  async function analyzeCompetenciesPerActivity({ submissions, apiKey, model }) {
+  async function analyzeCompetenciesPerActivity({ submissions, apiKey, model, signal }) {
     if (!apiKey || !apiKey.trim()) {
       const map = {};
       submissions.forEach((sub) => {
@@ -118,7 +114,7 @@ ${compactList.join("\n")}
 JSON 형식(설명 금지):
 [{"submissionId":"ID값","options":[{"id":"opt-1","name":"역량명(12자이내)","reason":"근거 1문장(35자이내)"}]}]`;
 
-    const rawText = await callGemini({ apiKey: apiKey.trim(), model, prompt, expectJson: true });
+    const rawText = await callGemini({ apiKey: apiKey.trim(), model, prompt, expectJson: true, signal });
     const parsed = extractJson(rawText);
     const list = Array.isArray(parsed) ? parsed : parsed?.items || parsed?.results || null;
     if (!Array.isArray(list) || list.length === 0) {
@@ -196,7 +192,8 @@ ${pairedText}
     teacherMemo,
     guide,
     apiKey,
-    model
+    model,
+    signal
   }) {
     if (!apiKey || !apiKey.trim()) {
       return {
@@ -223,7 +220,8 @@ ${pairedText}
       apiKey: apiKey.trim(),
       model,
       prompt,
-      expectJson: false
+      expectJson: false,
+      signal
     });
 
     return {
