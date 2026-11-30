@@ -810,9 +810,7 @@
 
     listEl.innerHTML = filtered
       .map((st) => {
-        const autoCount = st.submissions.filter((s) => s.area === "autonomy").length;
-        const careerCount = st.submissions.filter((s) => s.area === "career").length;
-        const otherCount = st.submissions.filter((s) => s.area === "other").length;
+        const totalCount = st.submissions.length;
         const draftCount = state.drafts.filter((d) => d.studentKey === st.key).length;
         const isActive = st.key === ui.selectedStudentKey;
 
@@ -825,9 +823,7 @@
               <span class="student-item-id">${escapeHtml(st.studentId)}</span>
             </div>
             <div class="student-item-badges">
-              <span class="mini-stat">자율 ${autoCount}</span>
-              <span class="mini-stat">진로 ${careerCount}</span>
-              ${otherCount > 0 ? `<span class="mini-stat">기타 ${otherCount}</span>` : ""}
+              <span class="mini-stat">활동 ${totalCount}건</span>
               ${draftCount > 0 ? `<span class="mini-stat has-draft">초안 ${draftCount}</span>` : ""}
             </div>
           </button>
