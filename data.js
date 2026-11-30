@@ -272,11 +272,29 @@
     return s;
   }
 
+  function attachEulReul(word) {
+    const str = String(word || "").trim();
+    if (!str) return "";
+    const lastChar = str.charAt(str.length - 1);
+    const code = lastChar.charCodeAt(0);
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      return str + ((code - 0xac00) % 28 !== 0 ? "을" : "를");
+    }
+    if (/[013678]/.test(lastChar)) return str + "을";
+    if (/[2459]/.test(lastChar)) return str + "를";
+    return str + "을";
+  }
+
   function builtinGenerateDraft({ pairs, targetArea, lengthMode, teacherMemo }) {
     const areaTitle = AREA_META[targetArea]?.label || "창체";
 
     const activityParagraphs = pairs.map(({ submission: sub, competency }, idx) => {
-      const rolePart = sub.role ? `(${sub.role}) ` : "";
+      const rawRole = (sub.role || "").trim();
+      const rolePhrase = rawRole
+        ? rawRole.endsWith("역할")
+          ? `${rawRole}을 맡아 `
+          : `${rawRole} 역할을 맡아 `
+        : "";
       const motPart = cleanSentenceForNeis(sub.motivation);
       const actPart = ensureNounEnding(cleanSentenceForNeis(sub.content));
       const refPart = ensureNounEnding(cleanSentenceForNeis(sub.reflection));
@@ -284,13 +302,13 @@
         competency.clauseAngle || `${competency.name} 역량이 돋보임.`;
 
       if (lengthMode === "short") {
-        return `'${sub.activityTitle}' 활동에 참여하여 ${rolePart}${actPart} 특히 ${compAngle}`;
+        return `${sub.activityTitle} 활동에 참여하여 ${rolePhrase}${actPart} 특히 ${compAngle}`;
       }
       if (lengthMode === "detailed") {
-        return `${idx === 0 ? "" : "또한 "}'${sub.activityTitle}'${sub.period ? `(${sub.period})` : ""}에서 ${rolePart}역할을 맡아 참여함. ${motPart} 이를 바탕으로 ${actPart} 이 과정에서 ${compAngle} 이후 ${refPart}`;
+        return `${idx === 0 ? "" : "또한 "}${sub.activityTitle}${sub.period ? `(${sub.period})` : ""}에서 ${rolePhrase}활동함. ${motPart} 이를 바탕으로 ${actPart} 이 과정에서 ${compAngle} 이후 ${refPart}`;
       }
       // standard
-      return `${idx === 0 ? "" : "또한 "}'${sub.activityTitle}'에서 ${rolePart}역할을 수행하며 ${actPart} 이를 통해 ${compAngle} ${refPart}`;
+      return `${idx === 0 ? "" : "또한 "}${sub.activityTitle}에서 ${rolePhrase}${actPart} 이를 통해 ${compAngle} ${refPart}`;
     });
 
     const compNames = Array.from(new Set(pairs.map((p) => p.competency.name))).join(" 및 ");
@@ -302,7 +320,7 @@
     const closing =
       lengthMode === "short"
         ? `전반적으로 ${areaTitle} 활동에서 ${compNames} 역량이 돋보임.`
-        : `일련의 ${areaTitle} 활동을 통해 ${compNames}을 균형 있게 함양하며 주도적으로 성장하는 모습을 보임.${
+        : `일련의 ${areaTitle} 활동을 통해 ${attachEulReul(compNames)} 균형 있게 함양하며 주도적으로 성장하는 모습을 보임.${
             memoSentence ? " " + memoSentence : ""
           }`;
 
@@ -317,6 +335,7 @@
     parseClassFromStudentId,
     calculateNeisStats,
     checkSaengibuGuardrails,
+    attachEulReul,
     builtinAnalyzeForSingleActivity,
     builtinGenerateDraft
   };

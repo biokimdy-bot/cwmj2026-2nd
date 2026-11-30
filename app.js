@@ -13,7 +13,8 @@
     DEFAULT_GUIDE,
     parseClassFromStudentId,
     calculateNeisStats,
-    checkSaengibuGuardrails
+    checkSaengibuGuardrails,
+    attachEulReul
   } = global.ChangcheData;
   const { analyzeCompetenciesPerActivity, generateSaengibuDraft, buildExternalPrompt } =
     global.ChangcheAI;
@@ -1051,7 +1052,7 @@
             id: "custom",
             name: customName,
             reason: "교사 직접 입력 역량",
-            clauseAngle: `${customName}을(를) 중심으로 발휘함.`
+            clauseAngle: `${attachEulReul(customName)} 중심으로 발휘함.`
           }
         };
       }
@@ -1219,11 +1220,15 @@
 
       document.getElementById("draftOutputTextarea").value = result.text;
       noticeBar.classList.remove("is-hidden");
-      noticeBar.textContent = `반영 내역: ${pairSummaryLabel} (${
-        result.source === "gemini" ? "Gemini AI 생성" : "내장 AI 체험 생성"
-      })`;
-      updateDraftStatsAndGuardrails();
-      showToast("활동별 역량을 반영한 생기부 초안이 작성되었습니다.", "success");
+      if (result.source === "gemini") {
+        noticeBar.textContent = `반영 내역: ${pairSummaryLabel} (Gemini AI 생성)`;
+        updateDraftStatsAndGuardrails();
+        showToast("활동별 역량을 반영한 생기부 초안이 작성되었습니다.", "success");
+      } else {
+        noticeBar.textContent = `반영 내역: ${pairSummaryLabel} · 내장 보조 모드로 임시 초안이 작성되었습니다. [초안 복사] 또는 [AI 프롬프트 복사]를 눌러 외부 AI(ChatGPT·Gemini 등)에서 다듬어 보시는 것을 권장합니다.`;
+        updateDraftStatsAndGuardrails();
+        showToast("내장 모드로 임시 초안을 작성했습니다. 외부 AI에서 다듬어 보세요!", "warning");
+      }
     } catch (err) {
       const fallback = await generateSaengibuDraft({
         pairs,
@@ -1236,9 +1241,9 @@
       });
       document.getElementById("draftOutputTextarea").value = fallback.text;
       noticeBar.classList.remove("is-hidden");
-      noticeBar.textContent = `반영 내역: ${pairSummaryLabel} (Gemini 오류로 내장 AI 초안 생성)`;
+      noticeBar.textContent = `반영 내역: ${pairSummaryLabel} · Gemini 오류로 내장 보조 초안이 작성되었습니다. [초안 복사] 또는 [AI 프롬프트 복사]를 눌러 외부 AI(ChatGPT·Gemini 등)를 사용해 보세요.`;
       updateDraftStatsAndGuardrails();
-      showToast(`${err.message} — 내장 모드로 초안을 작성했습니다.`, "warning");
+      showToast(`${err.message} — 내장 초안을 복사해 다른 AI에서 다듬어 보세요.`, "warning");
     } finally {
       ui.isGenerating = false;
       genBtn.disabled = false;
