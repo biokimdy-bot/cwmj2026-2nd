@@ -51,17 +51,32 @@
       generationConfig.maxOutputTokens = 450;
     }
 
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": cleanKey
-      },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig
-      })
-    });
+    const timeoutMs = expectJson ? 15000 : 30000;
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+    let res;
+    try {
+      res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": cleanKey
+        },
+        signal: controller ? controller.signal : undefined,
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig
+        })
+      });
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error(`Gemini 서버 응답 지연(${Math.round(timeoutMs / 1000)}초 초과)`);
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => "");
