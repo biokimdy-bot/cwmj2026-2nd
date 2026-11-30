@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>창체 활동 기록 &amp; AI 생기부 초안 도우미</title>
+  <link rel="icon" href="data:," />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link
     rel="stylesheet"
@@ -352,7 +353,17 @@
               <span id="studentCountBadge" class="count-pill">0명</span>
             </div>
 
-            <div class="search-box">
+            <div class="search-box" style="display:flex;flex-direction:column;gap:8px;">
+              <select id="teacherClassFilter" class="select" aria-label="반 필터">
+                <option value="all">전체 반</option>
+                <option value="1">1반</option>
+                <option value="2">2반</option>
+                <option value="3">3반</option>
+                <option value="4">4반</option>
+                <option value="5">5반</option>
+                <option value="6">6반</option>
+                <option value="7">7반</option>
+              </select>
               <input
                 id="teacherStudentSearch"
                 type="search"
@@ -589,16 +600,17 @@
                 id="regApiKeyInput"
                 type="password"
                 class="input"
-                placeholder="AIzaSy... (Google AI Studio에서 발급)"
+                placeholder="AQ.Ab... 또는 AIzaSy... (Google AI Studio에서 발급)"
                 autocomplete="off"
               />
             </div>
             <div class="field-group">
               <label for="regModelSelect" class="field-label">선호 Gemini 모델</label>
               <select id="regModelSelect" class="select">
-                <option value="gemini-2.5-flash">gemini-2.5-flash (빠름 · 권장)</option>
-                <option value="gemini-2.5-pro">gemini-2.5-pro (고품질 추론)</option>
-                <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                <option value="gemini-3.8-flash">gemini-3.8-flash (빠름 · 권장)</option>
+                <option value="gemini-4-hydrogen">gemini-4-hydrogen (고효율 · 빠른 추론)</option>
+                <option value="gemini-4-neon">gemini-4-neon (분석 · 심층 추론)</option>
+                <option value="gemini-4-carbon">gemini-4-carbon (최고 성능 추론)</option>
               </select>
             </div>
             <button type="submit" class="btn btn-primary btn-lg">가입 완료 및 로그인</button>
@@ -718,16 +730,17 @@
                 id="geminiApiKeyInput"
                 type="password"
                 class="input"
-                placeholder="AIzaSy... (미입력 시 내장 AI 체험 모드)"
+                placeholder="AQ.Ab... 또는 AIzaSy... (미입력 시 내장 AI 체험 모드)"
                 autocomplete="off"
               />
             </div>
             <div class="field-group">
               <label for="geminiModelSelect" class="field-label">사용 모델</label>
               <select id="geminiModelSelect" class="select">
-                <option value="gemini-2.5-flash">gemini-2.5-flash (빠름 · 권장)</option>
-                <option value="gemini-2.5-pro">gemini-2.5-pro (고품질 추론)</option>
-                <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                <option value="gemini-3.8-flash">gemini-3.8-flash (빠름 · 권장)</option>
+                <option value="gemini-4-hydrogen">gemini-4-hydrogen (고효율 · 빠른 추론)</option>
+                <option value="gemini-4-neon">gemini-4-neon (분석 · 심층 추론)</option>
+                <option value="gemini-4-carbon">gemini-4-carbon (최고 성능 추론)</option>
               </select>
             </div>
           </div>
@@ -741,6 +754,9 @@
 
         <div class="modal-section">
           <h3 class="modal-subtitle">2. 구글 시트(Apps Script) 연동</h3>
+          <p id="gasUrlAdminHint" class="modal-desc">
+            관리자(tony3120) 계정으로 로그인한 경우에만 시트 URL을 수정할 수 있습니다.
+          </p>
           <div class="field-group">
             <label for="gasUrlInput" class="field-label">Apps Script 웹앱 URL (선택)</label>
             <input
@@ -763,11 +779,10 @@
           <div class="modal-btn-grid">
             <button type="button" id="exportCsvBtn" class="btn btn-outline">생기부·활동 CSV 내보내기</button>
             <button type="button" id="exportJsonBtn" class="btn btn-outline">전체 데이터 JSON 백업</button>
-            <label class="btn btn-outline file-btn">
+            <label id="importJsonLabel" class="btn btn-outline file-btn">
               JSON 백업 불러오기
               <input id="importJsonInput" type="file" accept=".json,application/json" hidden />
             </label>
-            <button type="button" id="resetDemoDataBtn" class="btn btn-danger-outline">샘플 데이터로 초기화</button>
           </div>
         </div>
       </div>

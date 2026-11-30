@@ -38,13 +38,15 @@
       const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("changche_saengibu_studio_v2");
       if (!raw) return createInitialState();
       const parsed = JSON.parse(raw);
+      const isSampleAct = (id) => /^act-c[1-7]-(auto|career|other)-/.test(String(id || ""));
+      const isSampleSub = (id) => /^sub-[1-8]$/.test(String(id || ""));
       return {
         activities: Array.isArray(parsed.activities)
-          ? parsed.activities
-          : JSON.parse(JSON.stringify(DEFAULT_ACTIVITIES)),
+          ? parsed.activities.filter((a) => !isSampleAct(a.id))
+          : [],
         submissions: Array.isArray(parsed.submissions)
-          ? parsed.submissions
-          : JSON.parse(JSON.stringify(DEFAULT_SUBMISSIONS)),
+          ? parsed.submissions.filter((s) => !isSampleSub(s.id))
+          : [],
         drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],
         teachers: Array.isArray(parsed.teachers) ? parsed.teachers : [],
         students: Array.isArray(parsed.students) ? parsed.students : [],
@@ -114,6 +116,7 @@
     editingStudentSubId: null,
     studentArea: "autonomy",
     selectedStudentActivityId: null,
+    teacherClassFilter: "all",
     teacherAreaFilter: "all",
     teacherSearchQuery: "",
     selectedStudentKey: null,
@@ -206,8 +209,18 @@
     return getCurrentTeacher()?.apiKey?.trim() || "";
   }
 
+  function normalizeGeminiModel(model) {
+    if (!model || model === "gemini-2.5-flash" || model === "gemini-2.0-flash") {
+      return "gemini-3.8-flash";
+    }
+    if (model === "gemini-2.5-pro") {
+      return "gemini-4-neon";
+    }
+    return model;
+  }
+
   function getActiveModel() {
-    return getCurrentTeacher()?.model || "gemini-2.5-flash";
+    return normalizeGeminiModel(getCurrentTeacher()?.model);
   }
 
   function getCurrentStudent() {
@@ -350,7 +363,7 @@
     const hasKey = Boolean(teacher.apiKey && teacher.apiKey.trim());
     pill.classList.toggle("is-live", hasKey);
     text.textContent = hasKey
-      ? `${teacher.name} · Gemini (${teacher.model || "gemini-2.5-flash"})`
+      ? `${teacher.name} · Gemini (${normalizeGeminiModel(teacher.model)})`
       : `${teacher.name} · 내장 체험 모드`;
   }
 
@@ -775,6 +788,9 @@
     const countBadge = document.getElementById("studentCountBadge");
 
     const filtered = students.filter((st) => {
+      const studentClass = parseClassFromStudentId(st.studentId) || st.submissions[0]?.classNum || null;
+      const matchesClass =
+        ui.teacherClassFilter === "all" || String(studentClass) === String(ui.teacherClassFilter);
       const matchesSearch =
         !ui.teacherSearchQuery ||
         st.studentId.includes(ui.teacherSearchQuery) ||
@@ -782,7 +798,7 @@
       const matchesArea =
         ui.teacherAreaFilter === "all" ||
         st.submissions.some((s) => s.area === ui.teacherAreaFilter);
-      return matchesSearch && matchesArea;
+      return matchesClass && matchesSearch && matchesArea;
     });
 
     countBadge.textContent = `${filtered.length}명`;
@@ -1384,7 +1400,7 @@
       infoEl.textContent = `현재 로그인: ${teacher.name} (${teacher.username}) — 저장 시 내 계정의 API 키가 갱신됩니다.`;
       apiInput.value = teacher.apiKey || "";
       apiInput.disabled = false;
-      modelSel.value = teacher.model || "gemini-2.5-flash";
+      modelSel.value = normalizeGeminiModel(teacher.model);
       modelSel.disabled = false;
       saveAiBtn.disabled = false;
       clearAiBtn.disabled = false;
@@ -1397,7 +1413,22 @@
       clearAiBtn.disabled = true;
     }
 
-    document.getElementById("gasUrlInput").value = state.settings.gasUrl || "";
+    const isSheetAdmin = teacher?.username === "tony3120";
+    const gasInput = document.getElementById("gasUrlInput");
+    const saveGasBtn = document.getElementById("saveSecuritySyncBtn");
+    const gasHint = document.getElementById("gasUrlAdminHint");
+
+    gasInput.value = state.settings.gasUrl || "";
+    gasInput.readOnly = !isSheetAdmin;
+    gasInput.disabled = !isSheetAdmin;
+    saveGasBtn.classList.toggle("is-hidden", !isSheetAdmin);
+    gasHint.textContent = isSheetAdmin
+      ? "관리자(tony3120) 계정으로 로그인되어 시트 URL·JSON 백업을 사용할 수 있습니다."
+      : "공용 구글 시트 URL이 연결되어 있습니다. (URL 수정 및 JSON 백업은 관리자 tony3120만 가능)";
+
+    document.getElementById("exportJsonBtn").classList.toggle("is-hidden", !isSheetAdmin);
+    document.getElementById("importJsonLabel").classList.toggle("is-hidden", !isSheetAdmin);
+
     document.getElementById("settingsModal").classList.remove("is-hidden");
   }
 
@@ -1463,6 +1494,10 @@
   }
 
   function exportJson() {
+    if (getCurrentTeacher()?.username !== "tony3120") {
+      showToast("JSON 백업은 관리자(tony3120) 계정만 사용할 수 있습니다.", "warning");
+      return;
+    }
     const payload = {
       exportedAt: new Date().toISOString(),
       activities: state.activities,
@@ -1478,6 +1513,11 @@
   }
 
   function handleImportJson(e) {
+    if (getCurrentTeacher()?.username !== "tony3120") {
+      showToast("JSON 백업 불러오기는 관리자(tony3120) 계정만 사용할 수 있습니다.", "warning");
+      e.target.value = "";
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -1790,7 +1830,12 @@
       }
     });
 
-    // Teacher search & area filter
+    // Teacher class filter, search & area filter
+    document.getElementById("teacherClassFilter").addEventListener("change", (e) => {
+      ui.teacherClassFilter = e.target.value;
+      renderTeacherView();
+    });
+
     document.getElementById("teacherStudentSearch").addEventListener("input", (e) => {
       ui.teacherSearchQuery = e.target.value.trim();
       renderTeacherView();
@@ -2145,6 +2190,10 @@
     });
 
     document.getElementById("saveSecuritySyncBtn").addEventListener("click", () => {
+      if (getCurrentTeacher()?.username !== "tony3120") {
+        showToast("구글 시트 URL 수정은 관리자(tony3120) 계정만 가능합니다.", "warning");
+        return;
+      }
       state.settings.gasUrl = document.getElementById("gasUrlInput").value.trim();
       saveState();
       showToast("구글 시트 URL 설정을 저장했습니다.", "success");
@@ -2154,28 +2203,6 @@
     document.getElementById("exportCsvBtn").addEventListener("click", exportCsv);
     document.getElementById("exportJsonBtn").addEventListener("click", exportJson);
     document.getElementById("importJsonInput").addEventListener("change", handleImportJson);
-
-    document.getElementById("resetDemoDataBtn").addEventListener("click", () => {
-      if (!confirm("현재 저장된 학생 기록과 초안을 샘플 데이터로 초기화할까요? (교사 계정·시트 설정은 유지됩니다)")) return;
-      const keepSettings = { ...state.settings };
-      const keepTeachers = [...state.teachers];
-      const keepStudents = [...state.students];
-      const keepGuide = { ...state.guide };
-      state = createInitialState();
-      state.settings = keepSettings;
-      state.teachers = keepTeachers;
-      state.students = keepStudents;
-      state.guide = keepGuide;
-      saveState();
-      ui.selectedSubmissionIds.clear();
-      ui.competencyOptionsBySub = {};
-      ui.selectedCompetencyBySub = {};
-      ui.competencySource = null;
-      document.getElementById("draftOutputTextarea").value = "";
-      switchMode(ui.mode);
-      closeSettingsModal();
-      showToast("샘플 데이터로 초기화되었습니다.", "success");
-    });
 
     // Detail Modal events
     document.getElementById("closeDetailModalBtn").addEventListener("click", closeSubmissionDetailModal);
