@@ -123,6 +123,7 @@
     selectedSubmissionIds: new Set(),
     competencyOptionsBySub: {}, // { [subId]: [{ id, name, reason, clauseAngle }] }
     selectedCompetencyBySub: {}, // { [subId]: optionId }
+    customCompetencyBySub: {}, // { [subId]: string }
     competencySource: null,
     adminClassNum: 1,
     detailModalSubId: null,
@@ -855,49 +856,62 @@
   function renderPerActivityCompetencyBox(sub) {
     const options = ui.competencyOptionsBySub[sub.id] || [];
     const selectedOptId = ui.selectedCompetencyBySub[sub.id];
+    const customVal = ui.customCompetencyBySub[sub.id] || "";
     const isBusy = ui.analyzingSubIds.has(sub.id);
+    const anyBusy = ui.analyzingSubIds.size > 0;
+    const isLockedByOther = anyBusy && !isBusy;
 
-    if (options.length === 0) {
-      return `
-        <div class="per-act-comp-box">
-          <div class="per-act-comp-header">
-            <span class="per-act-comp-title">이 활동에서 강조할 역량</span>
-            <button type="button" class="btn btn-outline btn-xs" data-analyze-single="${escapeHtml(sub.id)}" ${
-              isBusy ? "disabled" : ""
-            }>
-              ${isBusy ? "분석 중..." : "AI 역량 옵션 보기"}
-            </button>
-          </div>
-          <span class="muted-text">[AI 역량 옵션 보기]를 누르면 이 활동에 맞는 역량 옵션 3가지를 바로 제안합니다.</span>
-        </div>
-      `;
-    }
+    const btnLabel = isBusy
+      ? "AI 분석 중..."
+      : isLockedByOther
+      ? "다른 활동 분석 중..."
+      : options.length === 0
+      ? "✨ AI 역량 옵션 보기"
+      : "다시 추천";
 
     return `
       <div class="per-act-comp-box">
         <div class="per-act-comp-header">
-          <span class="per-act-comp-title">이 활동에서 강조할 역량 선택</span>
-          <button type="button" class="btn btn-ghost btn-xs" data-analyze-single="${escapeHtml(sub.id)}" ${
-            isBusy ? "disabled" : ""
+          <span class="per-act-comp-title">이 활동에서 강조할 역량</span>
+          <button type="button" class="btn ${options.length === 0 ? "btn-outline" : "btn-ghost"} btn-xs" data-analyze-single="${escapeHtml(sub.id)}" ${
+            anyBusy ? "disabled" : ""
           }>
-            ${isBusy ? "재분석 중..." : "다시 추천"}
+            ${btnLabel}
           </button>
         </div>
-        <div class="per-act-comp-options">
-          ${options
-            .map((opt) => {
-              const isChosen = selectedOptId === opt.id;
-              return `
-                <button type="button" class="per-act-comp-option ${
-                  isChosen ? "is-selected" : ""
-                }" data-pick-comp-sub="${escapeHtml(sub.id)}" data-pick-comp-id="${escapeHtml(opt.id)}">
-                  <span class="per-act-comp-option-name">${isChosen ? "✓ " : ""}${escapeHtml(opt.name)}</span>
-                  <span class="per-act-comp-option-reason">${escapeHtml(opt.reason)}</span>
-                </button>
-              `;
-            })
-            .join("")}
+        <div class="per-act-direct-row">
+          <input
+            type="text"
+            class="input per-act-direct-input"
+            data-direct-comp-sub="${escapeHtml(sub.id)}"
+            value="${escapeHtml(customVal)}"
+            placeholder="강조할 역량을 직접 입력하세요 (예: 공동체 소통 역량, 데이터 분석력)"
+            maxlength="40"
+          />
         </div>
+        ${
+          isLockedByOther
+            ? `<span class="muted-text">다른 활동의 AI 역량을 분석 중입니다. 완료될 때까지 잠시만 기다려 주세요.</span>`
+            : options.length === 0
+            ? `<span class="muted-text">직접 입력하거나, 역량이 떠오르지 않을 때 [AI 역량 옵션 보기]를 눌러 보세요.</span>`
+            : `
+              <div class="per-act-comp-options">
+                ${options
+                  .map((opt) => {
+                    const isChosen = !customVal.trim() && selectedOptId === opt.id;
+                    return `
+                      <button type="button" class="per-act-comp-option ${
+                        isChosen ? "is-selected" : ""
+                      }" data-pick-comp-sub="${escapeHtml(sub.id)}" data-pick-comp-id="${escapeHtml(opt.id)}">
+                        <span class="per-act-comp-option-name">${isChosen ? "✓ " : ""}${escapeHtml(opt.name)}</span>
+                        <span class="per-act-comp-option-reason">${escapeHtml(opt.reason)}</span>
+                      </button>
+                    `;
+                  })
+                  .join("")}
+              </div>
+            `
+        }
       </div>
     `;
   }
@@ -1029,6 +1043,18 @@
     const student = getSelectedStudentObj();
     const selected = getSelectedSubmissions(student);
     return selected.map((sub) => {
+      const customName = (ui.customCompetencyBySub[sub.id] || "").trim();
+      if (customName) {
+        return {
+          submission: sub,
+          competency: {
+            id: "custom",
+            name: customName,
+            reason: "교사 직접 입력 역량",
+            clauseAngle: `${customName}을(를) 중심으로 발휘함.`
+          }
+        };
+      }
       const options = ui.competencyOptionsBySub[sub.id] || [];
       const chosenId = ui.selectedCompetencyBySub[sub.id];
       const competency = options.find((o) => o.id === chosenId) || null;
@@ -1079,7 +1105,11 @@
   }
 
   async function runSingleActivityAnalysis(sub) {
-    if (!sub || ui.analyzingSubIds.has(sub.id)) return;
+    if (!sub) return;
+    if (ui.analyzingSubIds.size > 0) {
+      showToast("다른 활동의 AI 역량을 분석 중입니다. 잠시만 기다려 주세요.", "warning");
+      return;
+    }
 
     ui.analyzingSubIds.add(sub.id);
     renderTeacherWorkspace();
@@ -1887,6 +1917,7 @@
         const subId = pickCompBtn.dataset.pickCompSub;
         const optId = pickCompBtn.dataset.pickCompId;
         ui.selectedSubmissionIds.add(subId);
+        delete ui.customCompetencyBySub[subId];
         ui.selectedCompetencyBySub[subId] = optId;
         renderTeacherWorkspace();
         return;
@@ -1906,6 +1937,27 @@
         ui.selectedSubmissionIds.add(subId);
       }
       renderTeacherWorkspace();
+    });
+
+    document.getElementById("teacherActivitiesContainer").addEventListener("input", (e) => {
+      const directInput = e.target.closest("[data-direct-comp-sub]");
+      if (!directInput) return;
+      const subId = directInput.dataset.directCompSub;
+      const val = directInput.value;
+      ui.customCompetencyBySub[subId] = val;
+      if (val.trim()) {
+        delete ui.selectedCompetencyBySub[subId];
+        ui.selectedSubmissionIds.add(subId);
+        const card = directInput.closest("[data-sub-card]");
+        if (card) {
+          card.classList.add("is-checked");
+          const cb = card.querySelector("[data-sub-checkbox]");
+          if (cb) cb.checked = true;
+          card.querySelectorAll(".per-act-comp-option.is-selected").forEach((b) => b.classList.remove("is-selected"));
+        }
+      }
+      updateTeacherSelectionSummary();
+      renderSelectedPairsSummary();
     });
 
     document.getElementById("teacherActivitiesContainer").addEventListener("change", (e) => {

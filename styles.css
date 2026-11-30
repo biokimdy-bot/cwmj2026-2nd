@@ -1917,6 +1917,16 @@ textarea {
   color: var(--text-muted);
 }
 
+.per-act-direct-row {
+  margin: 6px 0;
+}
+
+.per-act-direct-input {
+  width: 100%;
+  font-size: 13px;
+  padding: 7px 10px;
+}
+
 /* ==================== Student Session & My Records ==================== */
 .student-session-bar {
   display: flex;

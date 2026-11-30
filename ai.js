@@ -38,20 +38,25 @@
   }
 
   async function callGemini({ apiKey, model, prompt, expectJson }) {
+    const cleanKey = (apiKey || "").trim();
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model || "gemini-2.5-flash"
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      model || "gemini-3.8-flash"
+    )}:generateContent`;
 
     const generationConfig = {
-      temperature: expectJson ? 0.35 : 0.65
+      temperature: expectJson ? 0.25 : 0.65
     };
     if (expectJson) {
       generationConfig.responseMimeType = "application/json";
+      generationConfig.maxOutputTokens = 450;
     }
 
     const res = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": cleanKey
+      },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig
@@ -60,7 +65,14 @@
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => "");
-      throw new Error(`Gemini API 오류 (${res.status}): ${errBody.slice(0, 180)}`);
+      let detail = errBody.slice(0, 180);
+      try {
+        const parsed = JSON.parse(errBody);
+        if (parsed?.error?.message) {
+          detail = parsed.error.message;
+        }
+      } catch (_) {}
+      throw new Error(`Gemini API 오류 (${res.status}): ${detail}`);
     }
 
     const data = await res.json();
@@ -80,27 +92,16 @@
       return { source: "builtin", bySubmissionId: map };
     }
 
-    const prompt = `당신은 대한민국 중·고등학교 생활기록부(창의적 체험활동) 작성 전문 교사 컨설턴트입니다.
-아래 학생의 활동 기록들 각각에 대해, 해당 활동에서 강조하면 가장 좋은 핵심 역량 옵션 3가지를 활동 ID별로 제안하세요.
+    const compactList = submissions.map((s) => {
+      const clip = (v) => String(v || "").trim().slice(0, 320);
+      return `ID="${s.id}" | 제목: ${s.activityTitle} | 역할: ${s.role || "미기재"} | 동기: ${clip(s.motivation)} | 내용: ${clip(s.content)} | 느낀점: ${clip(s.reflection)}`;
+    });
 
-[학생 활동 목록]
-${submissions.map((s, i) => formatSingleSubmission(s, `활동 ${i + 1}`)).join("\n\n")}
+    const prompt = `한국 고교 창체 생기부용 핵심 역량 3가지를 활동 ID별로 JSON 배열로만 짧게 추천하세요.
+${compactList.join("\n")}
 
-[출력 형식]
-반드시 아래 JSON 배열 스키마만 출력하세요(설명 문구 금지):
-[
-  {
-    "submissionId": "활동의 ID 값 그대로",
-    "options": [
-      {
-        "id": "opt-1",
-        "name": "핵심 역량명 (15자 내외)",
-        "reason": "이 활동 기록 속 구체적 근거 1문장",
-        "clauseAngle": "생기부 문장에 녹일 역량 요약 문구 (~함. 종결)"
-      }
-    ]
-  }
-]`;
+JSON 형식(설명 금지):
+[{"submissionId":"ID값","options":[{"id":"opt-1","name":"역량명(12자이내)","reason":"근거 1문장(35자이내)"}]}]`;
 
     const rawText = await callGemini({ apiKey: apiKey.trim(), model, prompt, expectJson: true });
     const parsed = extractJson(rawText);
