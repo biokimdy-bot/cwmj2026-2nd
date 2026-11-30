@@ -1285,7 +1285,7 @@ textarea {
 /* ==================== Admin Catalog View ==================== */
 .admin-add-form {
   display: grid;
-  grid-template-columns: 140px 1.2fr 150px 1.4fr auto;
+  grid-template-columns: 1.2fr 150px 1.4fr auto;
   gap: 10px;
   margin-bottom: 22px;
   padding: 14px;

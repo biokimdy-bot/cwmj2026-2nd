@@ -314,15 +314,6 @@
   }
 
   // ==================== Mode Navigation & Teacher Auth ====================
-  function switchAuthTab(tab) {
-    ui.authTab = tab;
-    document.querySelectorAll(".auth-tab").forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.authTab === tab);
-    });
-    document.getElementById("teacherLoginForm").classList.toggle("is-hidden", tab !== "login");
-    document.getElementById("teacherRegisterForm").classList.toggle("is-hidden", tab !== "register");
-  }
-
   function switchMode(mode) {
     ui.mode = mode;
     document.querySelectorAll(".mode-btn").forEach((btn) => {
@@ -340,7 +331,7 @@
     if (mode === "student") {
       renderStudentView();
     } else if (needsAuth) {
-      switchAuthTab(ui.authTab);
+      // Login form only
     } else if (mode === "teacher") {
       renderTeacherView();
     } else if (mode === "activities") {
@@ -576,8 +567,9 @@
     }
 
     document.querySelectorAll(".area-tab").forEach((tab) => {
-      tab.classList.toggle("is-active", tab.dataset.area === ui.studentArea);
+      tab.classList.toggle("is-active", tab.dataset.area === "autonomy");
     });
+    ui.studentArea = "autonomy";
     renderStudentAreaActivities();
     renderMyStudentRecords(student);
   }
@@ -639,7 +631,7 @@
 
   function loadSubmissionIntoStudentForm(sub) {
     ui.editingStudentSubId = sub.id;
-    ui.studentArea = sub.area || "autonomy";
+    ui.studentArea = "autonomy";
     ui.selectedStudentActivityId = sub.activityId || null;
     document.getElementById("activityPeriodInput").value = sub.period || "";
     document.getElementById("activityRoleInput").value = sub.role || "";
@@ -800,10 +792,7 @@
         !ui.teacherSearchQuery ||
         st.studentId.includes(ui.teacherSearchQuery) ||
         st.studentName.includes(ui.teacherSearchQuery);
-      const matchesArea =
-        ui.teacherAreaFilter === "all" ||
-        st.submissions.some((s) => s.area === ui.teacherAreaFilter);
-      return matchesClass && matchesSearch && matchesArea;
+      return matchesClass && matchesSearch;
     });
 
     countBadge.textContent = `${filtered.length}명`;
@@ -947,16 +936,8 @@
       </div>
       <div class="hero-stats">
         <div class="hero-stat-box">
-          <span class="hero-stat-num">${autoSubs.length}</span>
-          <span class="hero-stat-label">자율·자치</span>
-        </div>
-        <div class="hero-stat-box">
-          <span class="hero-stat-num">${careerSubs.length}</span>
-          <span class="hero-stat-label">진로</span>
-        </div>
-        <div class="hero-stat-box">
-          <span class="hero-stat-num">${otherSubs.length}</span>
-          <span class="hero-stat-label">기타</span>
+          <span class="hero-stat-num">${student.submissions.length}</span>
+          <span class="hero-stat-label">자율·자치 활동</span>
         </div>
         <div class="hero-stat-box">
           <span class="hero-stat-num">${studentAddedCount}</span>
@@ -969,9 +950,7 @@
       </div>
     `;
 
-    const visibleSubs = student.submissions.filter(
-      (s) => ui.teacherAreaFilter === "all" || s.area === ui.teacherAreaFilter
-    );
+    const visibleSubs = student.submissions;
 
     if (visibleSubs.length === 0) {
       activitiesEl.innerHTML = `<div class="muted-text">해당 영역에 제출된 활동이 없습니다.</div>`;
@@ -1033,14 +1012,7 @@
       return;
     }
 
-    const areas = new Set(selected.map((s) => s.area));
-    if (areas.size === 1) {
-      const onlyArea = Array.from(areas)[0];
-      hintEl.textContent = `(${AREA_META[onlyArea].fullLabel} 초안 작성 권장)`;
-      document.getElementById("draftTargetAreaSelect").value = onlyArea;
-    } else {
-      hintEl.textContent = "(여러 영역 혼합 선택됨 — 2단계에서 기재 영역을 선택하세요)";
-    }
+    hintEl.textContent = "(자율·자치활동 특기사항 초안 작성)";
   }
 
   function getSelectedPairs() {
@@ -1162,7 +1134,7 @@
 
   function updateDraftStatsAndGuardrails() {
     const text = document.getElementById("draftOutputTextarea").value;
-    const targetArea = document.getElementById("draftTargetAreaSelect").value;
+    const targetArea = "autonomy";
     const limitBytes = AREA_META[targetArea]?.neisLimitBytes || 1500;
 
     const stats = calculateNeisStats(text);
@@ -1194,7 +1166,7 @@
       return;
     }
 
-    const targetArea = document.getElementById("draftTargetAreaSelect").value;
+    const targetArea = "autonomy";
     const lengthMode = document.getElementById("draftLengthSelect").value;
     const teacherMemo = document.getElementById("teacherMemoInput").value.trim();
 
@@ -1260,7 +1232,7 @@
     const text = document.getElementById("draftOutputTextarea").value.trim();
     if (!student || !text) return;
 
-    const targetArea = document.getElementById("draftTargetAreaSelect").value;
+    const targetArea = "autonomy";
     const pairs = getSelectedPairs();
     const compSummary =
       pairs.length > 0
@@ -1340,12 +1312,8 @@
 
     const classActivities = state.activities.filter((a) => a.classNum === ui.adminClassNum);
     const autonomyList = classActivities.filter((a) => a.area === "autonomy");
-    const careerList = classActivities.filter((a) => a.area === "career");
-    const otherList = classActivities.filter((a) => a.area === "other");
 
     document.getElementById("autonomyCatalogCount").textContent = `${autonomyList.length}개`;
-    document.getElementById("careerCatalogCount").textContent = `${careerList.length}개`;
-    document.getElementById("otherCatalogCount").textContent = `${otherList.length}개`;
 
     const renderList = (items) => {
       if (items.length === 0) {
@@ -1386,13 +1354,11 @@
     };
 
     document.getElementById("autonomyCatalogList").innerHTML = renderList(autonomyList);
-    document.getElementById("careerCatalogList").innerHTML = renderList(careerList);
-    document.getElementById("otherCatalogList").innerHTML = renderList(otherList);
   }
 
   async function handleAdminAddActivity(e) {
     e.preventDefault();
-    const area = document.getElementById("adminActivityArea").value;
+    const area = "autonomy";
     const title = document.getElementById("adminActivityTitle").value.trim();
     const period = document.getElementById("adminActivityPeriod").value.trim();
     const description = document.getElementById("adminActivityDesc").value.trim();
@@ -1879,16 +1845,6 @@
       renderTeacherView();
     });
 
-    document.querySelectorAll("[data-area-filter]").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        ui.teacherAreaFilter = chip.dataset.areaFilter;
-        document.querySelectorAll("[data-area-filter]").forEach((c) => {
-          c.classList.toggle("is-active", c.dataset.areaFilter === ui.teacherAreaFilter);
-        });
-        renderTeacherView();
-      });
-    });
-
     // Teacher student selection
     document.getElementById("teacherStudentList").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-student-key]");
@@ -1980,27 +1936,11 @@
       renderTeacherWorkspace();
     });
 
-    document.getElementById("selectAutonomyOnlyBtn").addEventListener("click", () => {
+    document.getElementById("selectAllActivitiesBtn").addEventListener("click", () => {
       const st = getSelectedStudentObj();
       if (!st) return;
       ui.selectedSubmissionIds.clear();
-      st.submissions.filter((s) => s.area === "autonomy").forEach((s) => ui.selectedSubmissionIds.add(s.id));
-      renderTeacherWorkspace();
-    });
-
-    document.getElementById("selectCareerOnlyBtn").addEventListener("click", () => {
-      const st = getSelectedStudentObj();
-      if (!st) return;
-      ui.selectedSubmissionIds.clear();
-      st.submissions.filter((s) => s.area === "career").forEach((s) => ui.selectedSubmissionIds.add(s.id));
-      renderTeacherWorkspace();
-    });
-
-    document.getElementById("selectOtherOnlyBtn").addEventListener("click", () => {
-      const st = getSelectedStudentObj();
-      if (!st) return;
-      ui.selectedSubmissionIds.clear();
-      st.submissions.filter((s) => s.area === "other").forEach((s) => ui.selectedSubmissionIds.add(s.id));
+      st.submissions.forEach((s) => ui.selectedSubmissionIds.add(s.id));
       renderTeacherWorkspace();
     });
 
@@ -2009,11 +1949,7 @@
       renderTeacherWorkspace();
     });
 
-    // Teacher Auth (Login / Register / Logout)
-    document.querySelectorAll(".auth-tab").forEach((tab) => {
-      tab.addEventListener("click", () => switchAuthTab(tab.dataset.authTab));
-    });
-
+    // Teacher Auth (Login / Logout)
     document.getElementById("teacherLoginForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const username = document.getElementById("loginUsernameInput").value.trim();
@@ -2035,57 +1971,6 @@
       showToast(`${teacher.name}으로 로그인했습니다.`, "success");
     });
 
-    document.getElementById("teacherRegisterForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const name = document.getElementById("regNameInput").value.trim();
-      const username = document.getElementById("regUsernameInput").value.trim();
-      const pw = document.getElementById("regPasswordInput").value;
-      const pwConfirm = document.getElementById("regPasswordConfirmInput").value;
-      const apiKey = document.getElementById("regApiKeyInput").value.trim();
-      const model = document.getElementById("regModelSelect").value;
-
-      if (!name || !username) {
-        showToast("성함과 아이디를 모두 입력해 주세요.", "warning");
-        return;
-      }
-      if (pw.length < 4) {
-        showToast("비밀번호는 4자 이상으로 설정해 주세요.", "warning");
-        return;
-      }
-      if (pw !== pwConfirm) {
-        showToast("비밀번호 확인이 일치하지 않습니다.", "warning");
-        return;
-      }
-      if (state.teachers.some((t) => t.username === username)) {
-        showToast("이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.", "warning");
-        return;
-      }
-
-      const newTeacher = {
-        id: uid("tch"),
-        name,
-        username,
-        passwordHash: hashPassword(pw),
-        apiKey,
-        model,
-        createdAt: new Date().toISOString()
-      };
-
-      state.teachers.push(newTeacher);
-      saveState();
-
-      ui.currentTeacherId = newTeacher.id;
-      persistSessionTeacherId(newTeacher.id);
-      document.getElementById("teacherRegisterForm").reset();
-      updateAiStatusUI();
-      switchMode(ui.mode === "student" ? "teacher" : ui.mode);
-      showToast(`${name} 계정 가입 및 로그인이 완료되었습니다.`, "success");
-
-      if (state.settings.gasUrl) {
-        postToGas("registerTeacher", newTeacher).catch(() => {});
-      }
-    });
-
     document.getElementById("logoutTeacherBtn").addEventListener("click", () => {
       ui.currentTeacherId = null;
       persistSessionTeacherId(null);
@@ -2100,7 +1985,6 @@
     document.getElementById("generateDraftBtn").addEventListener("click", handleGenerateDraft);
     document.getElementById("regenerateDraftBtn").addEventListener("click", handleGenerateDraft);
     document.getElementById("draftOutputTextarea").addEventListener("input", updateDraftStatsAndGuardrails);
-    document.getElementById("draftTargetAreaSelect").addEventListener("change", updateDraftStatsAndGuardrails);
 
     document.getElementById("copyDraftBtn").addEventListener("click", async () => {
       const text = document.getElementById("draftOutputTextarea").value.trim();
@@ -2123,7 +2007,7 @@
       }));
       const prompt = buildExternalPrompt({
         pairs: fallbackPairs,
-        targetArea: document.getElementById("draftTargetAreaSelect").value,
+        targetArea: "autonomy",
         lengthMode: document.getElementById("draftLengthSelect").value,
         teacherMemo: document.getElementById("teacherMemoInput").value.trim(),
         guide: state.guide
@@ -2139,7 +2023,6 @@
       if (loadBtn) {
         const draft = state.drafts.find((d) => d.id === loadBtn.dataset.loadDraft);
         if (draft) {
-          document.getElementById("draftTargetAreaSelect").value = draft.area;
           document.getElementById("draftOutputTextarea").value = draft.text;
           const notice = document.getElementById("draftNoticeBar");
           notice.classList.remove("is-hidden");
