@@ -259,22 +259,22 @@
       return;
     }
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) throw new Error(`시트 불러오기 오류 (${res.status})`);
       const data = await res.json();
-      if (Array.isArray(data.activities) && data.activities.length > 0) {
+      if (Array.isArray(data.activities)) {
         state.activities = data.activities;
       }
-      if (Array.isArray(data.submissions) && data.submissions.length > 0) {
+      if (Array.isArray(data.submissions)) {
         state.submissions = data.submissions;
       }
-      if (Array.isArray(data.drafts) && data.drafts.length > 0) {
+      if (Array.isArray(data.drafts)) {
         state.drafts = data.drafts;
       }
-      if (Array.isArray(data.teachers) && data.teachers.length > 0) {
+      if (Array.isArray(data.teachers)) {
         state.teachers = data.teachers;
       }
-      if (Array.isArray(data.students) && data.students.length > 0) {
+      if (Array.isArray(data.students)) {
         state.students = data.students;
       }
       if (data.guide && data.guide.text) {
