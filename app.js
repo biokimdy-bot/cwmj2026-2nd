@@ -14,10 +14,9 @@
     parseClassFromStudentId,
     calculateNeisStats,
     checkSaengibuGuardrails,
-    attachEulReul
+    attachEulReul,
+    builtinGenerateDraft
   } = global.ChangcheData;
-  const { analyzeCompetenciesPerActivity, generateSaengibuDraft, buildExternalPrompt } =
-    global.ChangcheAI;
 
   // ==================== State ====================
   function createInitialState() {
@@ -122,13 +121,9 @@
     teacherSearchQuery: "",
     selectedStudentKey: null,
     selectedSubmissionIds: new Set(),
-    competencyOptionsBySub: {}, // { [subId]: [{ id, name, reason, clauseAngle }] }
-    selectedCompetencyBySub: {}, // { [subId]: optionId }
     customCompetencyBySub: {}, // { [subId]: string }
-    competencySource: null,
     adminClassNum: 1,
     detailModalSubId: null,
-    analyzingSubIds: new Set(),
     isGenerating: false
   };
 
@@ -205,24 +200,6 @@
       persistSessionTeacherId(null);
     }
     return found;
-  }
-
-  function getActiveApiKey() {
-    return getCurrentTeacher()?.apiKey?.trim() || "";
-  }
-
-  function normalizeGeminiModel(model) {
-    if (!model || model === "gemini-2.5-flash" || model === "gemini-2.0-flash") {
-      return "gemini-3.8-flash";
-    }
-    if (model === "gemini-2.5-pro") {
-      return "gemini-4-neon";
-    }
-    return model;
-  }
-
-  function getActiveModel() {
-    return normalizeGeminiModel(getCurrentTeacher()?.model);
   }
 
   function getCurrentStudent() {
@@ -356,11 +333,8 @@
 
     logoutBtn.classList.remove("is-hidden");
     settingsBtn.classList.remove("is-hidden");
-    const hasKey = Boolean(teacher.apiKey && teacher.apiKey.trim());
-    pill.classList.toggle("is-live", hasKey);
-    text.textContent = hasKey
-      ? `${teacher.name} · Gemini (${normalizeGeminiModel(teacher.model)})`
-      : `${teacher.name} · 내장 체험 모드`;
+    pill.classList.add("is-live");
+    text.textContent = `${teacher.name} 로그인 중`;
   }
 
   function updateGuideBadgeUI() {
@@ -843,30 +817,12 @@
   }
 
   function renderPerActivityCompetencyBox(sub) {
-    const options = ui.competencyOptionsBySub[sub.id] || [];
-    const selectedOptId = ui.selectedCompetencyBySub[sub.id];
     const customVal = ui.customCompetencyBySub[sub.id] || "";
-    const isBusy = ui.analyzingSubIds.has(sub.id);
-    const anyBusy = ui.analyzingSubIds.size > 0;
-    const isLockedByOther = anyBusy && !isBusy;
-
-    const btnLabel = isBusy
-      ? "AI 분석 중..."
-      : isLockedByOther
-      ? "다른 활동 분석 중..."
-      : options.length === 0
-      ? "✨ AI 역량 옵션 보기"
-      : "다시 추천";
 
     return `
       <div class="per-act-comp-box">
         <div class="per-act-comp-header">
           <span class="per-act-comp-title">이 활동에서 강조할 역량</span>
-          <button type="button" class="btn ${options.length === 0 ? "btn-outline" : "btn-ghost"} btn-xs" data-analyze-single="${escapeHtml(sub.id)}" ${
-            anyBusy ? "disabled" : ""
-          }>
-            ${btnLabel}
-          </button>
         </div>
         <div class="per-act-direct-row">
           <input
@@ -874,33 +830,11 @@
             class="input per-act-direct-input"
             data-direct-comp-sub="${escapeHtml(sub.id)}"
             value="${escapeHtml(customVal)}"
-            placeholder="강조할 역량을 직접 입력하세요 (예: 공동체 소통 역량, 데이터 분석력)"
+            placeholder="강조할 역량을 입력하세요 (예: 공동체 소통 역량, 문제해결력)"
             maxlength="40"
           />
         </div>
-        ${
-          isLockedByOther
-            ? `<span class="muted-text">다른 활동의 AI 역량을 분석 중입니다. 완료될 때까지 잠시만 기다려 주세요.</span>`
-            : options.length === 0
-            ? `<span class="muted-text">직접 입력하거나, 역량이 떠오르지 않을 때 [AI 역량 옵션 보기]를 눌러 보세요.</span>`
-            : `
-              <div class="per-act-comp-options">
-                ${options
-                  .map((opt) => {
-                    const isChosen = !customVal.trim() && selectedOptId === opt.id;
-                    return `
-                      <button type="button" class="per-act-comp-option ${
-                        isChosen ? "is-selected" : ""
-                      }" data-pick-comp-sub="${escapeHtml(sub.id)}" data-pick-comp-id="${escapeHtml(opt.id)}">
-                        <span class="per-act-comp-option-name">${isChosen ? "✓ " : ""}${escapeHtml(opt.name)}</span>
-                        <span class="per-act-comp-option-reason">${escapeHtml(opt.reason)}</span>
-                      </button>
-                    `;
-                  })
-                  .join("")}
-              </div>
-            `
-        }
+        <span class="muted-text">입력한 역량을 중심으로 생기부 초안에 반영됩니다.</span>
       </div>
     `;
   }
@@ -1027,32 +961,17 @@
           }
         };
       }
-      const options = ui.competencyOptionsBySub[sub.id] || [];
-      const chosenId = ui.selectedCompetencyBySub[sub.id];
-      const competency = options.find((o) => o.id === chosenId) || null;
-      return { submission: sub, competency };
+      return { submission: sub, competency: null };
     });
   }
 
   function renderSelectedPairsSummary() {
     const box = document.getElementById("selectedPairSummary");
-    const badge = document.getElementById("competencyModeBadge");
     const genBtn = document.getElementById("generateDraftBtn");
     const pairs = getSelectedPairs();
 
-    if (ui.competencySource === "gemini") {
-      badge.className = "mode-indicator-tag is-gemini";
-      badge.textContent = "Gemini AI 분석 결과";
-    } else if (ui.competencySource === "builtin") {
-      badge.className = "mode-indicator-tag is-builtin";
-      badge.textContent = "내장 AI 체험 분석";
-    } else {
-      badge.className = "mode-indicator-tag";
-      badge.textContent = "대기 중";
-    }
-
     if (pairs.length === 0) {
-      box.innerHTML = "1단계에서 활동을 선택하고 각 활동마다 강조할 역량을 골라주세요.";
+      box.innerHTML = "1단계에서 활동을 선택하고 각 활동마다 강조할 역량을 입력해 주세요.";
       genBtn.disabled = true;
       return;
     }
@@ -1066,7 +985,7 @@
             ${
               competency
                 ? `<span class="pair-summary-comp">강조 역량: ${escapeHtml(competency.name)}</span>`
-                : `<span class="pair-summary-comp is-missing">역량 미선택 (위 카드에서 선택)</span>`
+                : `<span class="pair-summary-comp is-missing">역량 미입력 (위 카드에 입력)</span>`
             }
           </div>
         `;
@@ -1074,113 +993,6 @@
       .join("");
 
     genBtn.disabled = !allReady || ui.isGenerating;
-  }
-
-  async function runWithDelayPrompt(taskLabel, hasApiKey, taskFactory) {
-    if (!hasApiKey) {
-      return taskFactory(undefined);
-    }
-
-    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const modal = document.getElementById("aiWaitModal");
-    const descEl = document.getElementById("aiWaitModalDesc");
-    const keepBtn = document.getElementById("aiWaitKeepBtn");
-    const builtinBtn = document.getElementById("aiWaitBuiltinBtn");
-
-    let timer = null;
-    let settled = false;
-
-    const closeWaitModal = () => {
-      modal.classList.add("is-hidden");
-      keepBtn.onclick = null;
-      builtinBtn.onclick = null;
-    };
-
-    const schedulePrompt = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (settled) return;
-        descEl.textContent = `${taskLabel} 요청 후 30초가 지났지만 Gemini 서버에서 아직 응답이 오지 않았습니다. 계속 기다리시겠습니까, 아니면 내장 AI로 바로 진행할까요?`;
-        modal.classList.remove("is-hidden");
-
-        keepBtn.onclick = () => {
-          closeWaitModal();
-          if (!settled) schedulePrompt();
-        };
-
-        builtinBtn.onclick = () => {
-          closeWaitModal();
-          if (!settled && controller) {
-            controller.abort();
-          }
-        };
-      }, 30000);
-    };
-
-    schedulePrompt();
-
-    try {
-      return await taskFactory(controller ? controller.signal : undefined);
-    } finally {
-      settled = true;
-      if (timer) clearTimeout(timer);
-      closeWaitModal();
-    }
-  }
-
-  async function runSingleActivityAnalysis(sub) {
-    if (!sub) return;
-    if (ui.analyzingSubIds.size > 0) {
-      showToast("다른 활동의 AI 역량을 분석 중입니다. 잠시만 기다려 주세요.", "warning");
-      return;
-    }
-
-    ui.analyzingSubIds.add(sub.id);
-    renderTeacherWorkspace();
-
-    const apiKey = getActiveApiKey();
-    const model = getActiveModel();
-
-    try {
-      const result = await runWithDelayPrompt("AI 역량 분석", Boolean(apiKey), (signal) =>
-        analyzeCompetenciesPerActivity({
-          submissions: [sub],
-          apiKey,
-          model,
-          signal
-        })
-      );
-      Object.entries(result.bySubmissionId).forEach(([subId, opts]) => {
-        ui.competencyOptionsBySub[subId] = opts;
-        if (!ui.selectedCompetencyBySub[subId] && opts.length > 0) {
-          ui.selectedCompetencyBySub[subId] = opts[0].id;
-        }
-      });
-      ui.competencySource = result.source;
-      showToast(
-        result.source === "gemini"
-          ? `'${sub.activityTitle}' 역량 옵션을 Gemini AI로 분석했습니다.`
-          : `'${sub.activityTitle}' 역량 옵션을 내장 AI로 분석했습니다.`,
-        "success"
-      );
-    } catch (err) {
-      const fallback = await analyzeCompetenciesPerActivity({
-        submissions: [sub],
-        apiKey: "",
-        model
-      });
-      Object.entries(fallback.bySubmissionId).forEach(([subId, opts]) => {
-        ui.competencyOptionsBySub[subId] = opts;
-        if (!ui.selectedCompetencyBySub[subId] && opts.length > 0) {
-          ui.selectedCompetencyBySub[subId] = opts[0].id;
-        }
-      });
-      ui.competencySource = "builtin";
-      showToast(`${err.message} — 내장 AI 모드로 대신 추천했습니다.`, "warning");
-    } finally {
-      ui.analyzingSubIds.delete(sub.id);
-      renderTeacherWorkspace();
-    }
   }
 
   function updateDraftStatsAndGuardrails() {
@@ -1209,11 +1021,11 @@
     }
   }
 
-  async function handleGenerateDraft() {
+  function handleGenerateDraft() {
     const student = getSelectedStudentObj();
     const pairs = getSelectedPairs();
     if (!student || pairs.length === 0 || pairs.some((p) => !p.competency)) {
-      showToast("선택한 모든 활동의 강조 역량을 먼저 지정해 주세요.", "warning");
+      showToast("선택한 모든 활동의 강조 역량을 먼저 입력해 주세요.", "warning");
       return;
     }
 
@@ -1221,65 +1033,25 @@
     const lengthMode = document.getElementById("draftLengthSelect").value;
     const teacherMemo = document.getElementById("teacherMemoInput").value.trim();
 
-    const genBtn = document.getElementById("generateDraftBtn");
-    const regenBtn = document.getElementById("regenerateDraftBtn");
-    ui.isGenerating = true;
-    genBtn.disabled = true;
-    regenBtn.disabled = true;
-    genBtn.innerHTML = `<span class="spinner"></span> 생기부 초안 작성 중...`;
+    const draftText = builtinGenerateDraft({
+      pairs,
+      targetArea,
+      lengthMode,
+      teacherMemo,
+      guide: state.guide
+    });
 
     const noticeBar = document.getElementById("draftNoticeBar");
     const pairSummaryLabel = pairs
       .map((p) => `${p.submission.activityTitle}(${p.competency.name})`)
       .join(" · ");
 
-    try {
-      const apiKey = getActiveApiKey();
-      const result = await runWithDelayPrompt("생기부 초안 작성", Boolean(apiKey), (signal) =>
-        generateSaengibuDraft({
-          pairs,
-          targetArea,
-          lengthMode,
-          teacherMemo,
-          guide: state.guide,
-          apiKey,
-          model: getActiveModel(),
-          signal
-        })
-      );
-
-      document.getElementById("draftOutputTextarea").value = result.text;
-      noticeBar.classList.remove("is-hidden");
-      if (result.source === "gemini") {
-        noticeBar.textContent = `반영 내역: ${pairSummaryLabel} (Gemini AI 생성)`;
-        updateDraftStatsAndGuardrails();
-        showToast("활동별 역량을 반영한 생기부 초안이 작성되었습니다.", "success");
-      } else {
-        noticeBar.textContent = `반영 내역: ${pairSummaryLabel} · 내장 보조 모드로 임시 초안이 작성되었습니다. [초안 복사] 또는 [AI 프롬프트 복사]를 눌러 외부 AI(ChatGPT·Gemini 등)에서 다듬어 보시는 것을 권장합니다.`;
-        updateDraftStatsAndGuardrails();
-        showToast("내장 모드로 임시 초안을 작성했습니다. 외부 AI에서 다듬어 보세요!", "warning");
-      }
-    } catch (err) {
-      const fallback = await generateSaengibuDraft({
-        pairs,
-        targetArea,
-        lengthMode,
-        teacherMemo,
-        guide: state.guide,
-        apiKey: "",
-        model: getActiveModel()
-      });
-      document.getElementById("draftOutputTextarea").value = fallback.text;
-      noticeBar.classList.remove("is-hidden");
-      noticeBar.textContent = `반영 내역: ${pairSummaryLabel} · Gemini 오류로 내장 보조 초안이 작성되었습니다. [초안 복사] 또는 [AI 프롬프트 복사]를 눌러 외부 AI(ChatGPT·Gemini 등)를 사용해 보세요.`;
-      updateDraftStatsAndGuardrails();
-      showToast(`${err.message} — 내장 초안을 복사해 다른 AI에서 다듬어 보세요.`, "warning");
-    } finally {
-      ui.isGenerating = false;
-      genBtn.disabled = false;
-      regenBtn.disabled = false;
-      genBtn.textContent = "활동별 선택 역량으로 생기부 초안 작성하기";
-    }
+    document.getElementById("draftOutputTextarea").value = draftText;
+    noticeBar.classList.remove("is-hidden");
+    noticeBar.textContent = `반영 내역: ${pairSummaryLabel}`;
+    document.getElementById("regenerateDraftBtn").disabled = false;
+    updateDraftStatsAndGuardrails();
+    showToast("활동별 역량을 반영한 생기부 초안이 작성되었습니다.", "success");
   }
 
   function handleSaveDraft() {
@@ -1449,29 +1221,6 @@
   // ==================== 4. Settings & Backup Modal ====================
   function openSettingsModal() {
     const teacher = getCurrentTeacher();
-    const infoEl = document.getElementById("settingsTeacherInfo");
-    const apiInput = document.getElementById("geminiApiKeyInput");
-    const modelSel = document.getElementById("geminiModelSelect");
-    const saveAiBtn = document.getElementById("saveAiSettingsBtn");
-    const clearAiBtn = document.getElementById("clearAiKeyBtn");
-
-    if (teacher) {
-      infoEl.textContent = `현재 로그인: ${teacher.name} (${teacher.username}) — 저장 시 내 계정의 API 키가 갱신됩니다.`;
-      apiInput.value = teacher.apiKey || "";
-      apiInput.disabled = false;
-      modelSel.value = normalizeGeminiModel(teacher.model);
-      modelSel.disabled = false;
-      saveAiBtn.disabled = false;
-      clearAiBtn.disabled = false;
-    } else {
-      infoEl.textContent = "교사 로그인 후 본인의 Gemini API 키를 수정할 수 있습니다.";
-      apiInput.value = "";
-      apiInput.disabled = true;
-      modelSel.disabled = true;
-      saveAiBtn.disabled = true;
-      clearAiBtn.disabled = true;
-    }
-
     const isSheetAdmin = teacher?.username === "tony3120";
     const gasInput = document.getElementById("gasUrlInput");
     const saveGasBtn = document.getElementById("saveSecuritySyncBtn");
@@ -1911,7 +1660,7 @@
       renderTeacherView();
     });
 
-    // Teacher STEP 1: card selection, detail modal, single activity AI analyze, per-activity competency picking
+    // Teacher STEP 1: card selection & detail modal
     document.getElementById("teacherActivitiesContainer").addEventListener("click", (e) => {
       const detailBtn = e.target.closest("[data-detail-sub]");
       if (detailBtn) {
@@ -1919,30 +1668,7 @@
         return;
       }
 
-      const singleAnalyzeBtn = e.target.closest("[data-analyze-single]");
-      if (singleAnalyzeBtn) {
-        const subId = singleAnalyzeBtn.dataset.analyzeSingle;
-        const st = getSelectedStudentObj();
-        const sub = st?.submissions.find((s) => s.id === subId);
-        if (sub) {
-          ui.selectedSubmissionIds.add(sub.id);
-          runSingleActivityAnalysis(sub);
-        }
-        return;
-      }
-
-      const pickCompBtn = e.target.closest("[data-pick-comp-sub]");
-      if (pickCompBtn) {
-        const subId = pickCompBtn.dataset.pickCompSub;
-        const optId = pickCompBtn.dataset.pickCompId;
-        ui.selectedSubmissionIds.add(subId);
-        delete ui.customCompetencyBySub[subId];
-        ui.selectedCompetencyBySub[subId] = optId;
-        renderTeacherWorkspace();
-        return;
-      }
-
-      // 요약 영역이나 역량 선택 영역 빈 곳 클릭 시 카드 체크박스 토글 방지
+      // 요약 영역이나 역량 입력 영역 클릭 시 카드 체크박스 토글 방지
       if (e.target.closest(".per-act-comp-box") || e.target.closest(".submission-summary-row")) {
         return;
       }
@@ -2047,30 +1773,6 @@
       showToast(ok ? "생기부 초안을 클립보드에 복사했습니다." : "복사에 실패했습니다.", ok ? "success" : "warning");
     });
 
-    document.getElementById("copyPromptBtn").addEventListener("click", async () => {
-      const pairs = getSelectedPairs();
-      if (pairs.length === 0) {
-        showToast("먼저 1단계에서 활동을 선택해 주세요.", "warning");
-        return;
-      }
-      const fallbackPairs = pairs.map((p) => ({
-        submission: p.submission,
-        competency: p.competency || {
-          name: "학생 활동의 핵심 역량",
-          reason: "활동 기록을 바탕으로 강점 부각"
-        }
-      }));
-      const prompt = buildExternalPrompt({
-        pairs: fallbackPairs,
-        targetArea: "autonomy",
-        lengthMode: document.getElementById("draftLengthSelect").value,
-        teacherMemo: document.getElementById("teacherMemoInput").value.trim(),
-        guide: state.guide
-      });
-      const ok = await copyToClipboard(prompt);
-      showToast(ok ? "외부 AI용 프롬프트를 복사했습니다." : "프롬프트 복사에 실패했습니다.", ok ? "success" : "warning");
-    });
-
     document.getElementById("saveDraftBtn").addEventListener("click", handleSaveDraft);
 
     document.getElementById("savedDraftsList").addEventListener("click", async (e) => {
@@ -2153,38 +1855,6 @@
     document.getElementById("closeSettingsModalBtn").addEventListener("click", closeSettingsModal);
     document.getElementById("settingsModal").addEventListener("click", (e) => {
       if (e.target.id === "settingsModal") closeSettingsModal();
-    });
-
-    document.getElementById("saveAiSettingsBtn").addEventListener("click", () => {
-      const teacher = getCurrentTeacher();
-      if (!teacher) {
-        showToast("먼저 교사 로그인을 해주세요.", "warning");
-        return;
-      }
-      teacher.apiKey = document.getElementById("geminiApiKeyInput").value.trim();
-      teacher.model = document.getElementById("geminiModelSelect").value;
-      saveState();
-      updateAiStatusUI();
-      showToast(
-        teacher.apiKey ? `${teacher.name}의 Gemini API 설정이 저장되었습니다.` : "내장 AI 체험 모드로 설정되었습니다.",
-        "success"
-      );
-      if (state.settings.gasUrl) {
-        postToGas("updateTeacher", teacher).catch(() => {});
-      }
-    });
-
-    document.getElementById("clearAiKeyBtn").addEventListener("click", () => {
-      const teacher = getCurrentTeacher();
-      if (!teacher) return;
-      document.getElementById("geminiApiKeyInput").value = "";
-      teacher.apiKey = "";
-      saveState();
-      updateAiStatusUI();
-      showToast("API 키를 제거했습니다. 내장 AI 체험 모드로 동작합니다.");
-      if (state.settings.gasUrl) {
-        postToGas("updateTeacher", teacher).catch(() => {});
-      }
     });
 
     document.getElementById("saveSecuritySyncBtn").addEventListener("click", () => {

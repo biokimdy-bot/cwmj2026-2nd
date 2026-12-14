@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>창체 활동 기록 &amp; AI 생기부 초안 도우미</title>
+  <title>창체 활동 기록 &amp; 생기부 초안 도우미</title>
   <link rel="icon" href="data:," />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link
@@ -20,7 +20,7 @@
         <div class="brand">
           <div class="brand-badge" aria-hidden="true">창체</div>
           <div>
-            <h1 class="brand-title">창체 활동 기록 &amp; AI 생기부 스튜디오</h1>
+            <h1 class="brand-title">창체 활동 기록 &amp; 생기부 스튜디오</h1>
             <p class="brand-sub">자율·자치 활동 수집부터 활동별 역량 기반 생기부 초안까지</p>
           </div>
         </div>
@@ -38,7 +38,7 @@
         </nav>
 
         <div class="topbar-actions">
-          <button type="button" id="aiStatusPill" class="status-pill" title="AI 연동 및 데이터 설정 열기">
+          <button type="button" id="aiStatusPill" class="status-pill" title="교사 로그인 상태 및 설정">
             <span class="status-indicator"></span>
             <span id="aiStatusText">교사 로그인 필요</span>
           </button>
@@ -367,9 +367,9 @@
                 <div class="step-title-wrap">
                   <span class="step-badge">STEP 1</span>
                   <div>
-                    <h3 class="step-title">학생 활동 선택 &amp; 활동별 강조 역량 고르기</h3>
+                    <h3 class="step-title">학생 활동 선택 &amp; 활동별 강조 역량 입력</h3>
                     <p class="step-desc">
-                      생기부에 반영할 활동을 고른 뒤, <strong>각 활동마다</strong> 강조할 역량을 직접 입력하거나 AI 추천 옵션을 선택하세요.
+                      생기부에 반영할 활동을 고른 뒤, <strong>각 활동마다</strong> 강조할 역량을 직접 입력하세요.
                     </p>
                   </div>
                 </div>
@@ -386,7 +386,7 @@
                   선택된 활동: <strong id="selectedActivityCount">0개</strong>
                   <span id="selectedAreaHint" class="area-hint-pill"></span>
                 </div>
-                <span class="hint-text">각 활동 카드 안의 [AI 역량 옵션 보기]를 눌러 역량을 선택하세요.</span>
+                <span class="hint-text">각 활동 카드 안의 입력칸에 강조할 역량을 적으세요.</span>
               </div>
             </section>
 
@@ -406,7 +406,6 @@
                   <button type="button" id="openGuideModalBtn" class="btn btn-outline btn-sm">
                     📘 생기부 작성 가이드 (<span id="guideStatusBadgeText">기본 가이드 적용</span>)
                   </button>
-                  <div id="competencyModeBadge" class="mode-indicator-tag">대기 중</div>
                 </div>
               </div>
 
@@ -478,9 +477,6 @@
 
               <div class="draft-footer">
                 <div class="draft-footer-left">
-                  <button type="button" id="copyPromptBtn" class="btn btn-ghost btn-sm" title="외부 ChatGPT/Gemini 등에 바로 붙여넣을 수 있는 프롬프트 복사">
-                    AI 프롬프트 복사
-                  </button>
                   <button type="button" id="regenerateDraftBtn" class="btn btn-outline btn-sm" disabled>
                     다시 작성
                   </button>
@@ -606,47 +602,13 @@
   <div id="settingsModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="settingsModalTitle" class="modal-title">AI 연동 · 교사 보안 · 데이터 관리</h2>
+        <h2 id="settingsModalTitle" class="modal-title">구글 시트 연동 · 데이터 백업 관리</h2>
         <button type="button" id="closeSettingsModalBtn" class="btn btn-ghost btn-sm" aria-label="닫기">닫기</button>
       </div>
 
       <div class="modal-body">
         <div class="modal-section">
-          <h3 class="modal-subtitle">1. 내 계정 Gemini API 연동 설정</h3>
-          <p id="settingsTeacherInfo" class="modal-desc">
-            로그인한 선생님의 개인 Gemini API 키와 모델을 수정할 수 있습니다.
-          </p>
-          <div class="form-row-2">
-            <div class="field-group">
-              <label for="geminiApiKeyInput" class="field-label">내 Gemini API Key</label>
-              <input
-                id="geminiApiKeyInput"
-                type="password"
-                class="input"
-                placeholder="AQ.Ab... 또는 AIzaSy... (미입력 시 내장 AI 체험 모드)"
-                autocomplete="off"
-              />
-            </div>
-            <div class="field-group">
-              <label for="geminiModelSelect" class="field-label">사용 모델</label>
-              <select id="geminiModelSelect" class="select">
-                <option value="gemini-3.8-flash">gemini-3.8-flash (빠름 · 권장)</option>
-                <option value="gemini-4-hydrogen">gemini-4-hydrogen (고효율 · 빠른 추론)</option>
-                <option value="gemini-4-neon">gemini-4-neon (분석 · 심층 추론)</option>
-                <option value="gemini-4-carbon">gemini-4-carbon (최고 성능 추론)</option>
-              </select>
-            </div>
-          </div>
-          <div class="modal-inline-actions">
-            <button type="button" id="saveAiSettingsBtn" class="btn btn-primary btn-sm">내 API 설정 저장</button>
-            <button type="button" id="clearAiKeyBtn" class="btn btn-ghost btn-sm">API 키 지우기</button>
-          </div>
-        </div>
-
-        <hr class="modal-divider" />
-
-        <div class="modal-section">
-          <h3 class="modal-subtitle">2. 구글 시트(Apps Script) 연동</h3>
+          <h3 class="modal-subtitle">1. 구글 시트(Apps Script) 연동</h3>
           <p id="gasUrlAdminHint" class="modal-desc">
             관리자(tony3120) 계정으로 로그인한 경우에만 시트 URL을 수정할 수 있습니다.
           </p>
@@ -668,7 +630,7 @@
         <hr class="modal-divider" />
 
         <div class="modal-section">
-          <h3 class="modal-subtitle">3. 파일 백업 및 내보내기</h3>
+          <h3 class="modal-subtitle">2. 파일 백업 및 내보내기</h3>
           <div class="modal-btn-grid">
             <button type="button" id="exportCsvBtn" class="btn btn-outline">생기부·활동 CSV 내보내기</button>
             <button type="button" id="exportJsonBtn" class="btn btn-outline">전체 데이터 JSON 백업</button>
@@ -706,7 +668,7 @@
       <div class="modal-header">
         <div>
           <h2 id="guideModalTitle" class="modal-title">생기부 작성 가이드 관리</h2>
-          <p class="modal-subtitle-sm">여기에 등록된 가이드 규칙과 금지어를 벗어나지 않도록 AI 초안 생성 및 검토 시 적용됩니다.</p>
+          <p class="modal-subtitle-sm">여기에 등록된 가이드 규칙과 금지어를 벗어나지 않도록 초안 작성 및 검토 시 적용됩니다.</p>
         </div>
         <button type="button" id="closeGuideModalBtn" class="btn btn-ghost btn-sm">닫기</button>
       </div>
@@ -733,7 +695,7 @@
         </div>
 
         <div class="field-group">
-          <label for="guideTextInput" class="field-label">가이드 본문 (AI가 반드시 준수해야 할 규칙)</label>
+          <label for="guideTextInput" class="field-label">가이드 본문 (생기부 작성 시 준수할 규칙)</label>
           <textarea
             id="guideTextInput"
             class="textarea"
@@ -761,29 +723,10 @@
     </div>
   </div>
 
-  <!-- Gemini 응답 지연 시 선택 모달 -->
-  <div id="aiWaitModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="aiWaitModalTitle">
-    <div class="modal-card" style="max-width:440px;">
-      <div class="modal-header">
-        <h2 id="aiWaitModalTitle" class="modal-title">Gemini AI 응답이 지연되고 있습니다</h2>
-      </div>
-      <div class="modal-body">
-        <p id="aiWaitModalDesc" class="modal-desc" style="margin:0;line-height:1.6;">
-          30초가 지났지만 Gemini 서버에서 아직 응답이 오지 않았습니다. 계속 기다리시겠습니까, 아니면 내장 AI로 바로 진행할까요?
-        </p>
-        <div class="modal-inline-actions" style="justify-content:flex-end;margin-top:16px;">
-          <button type="button" id="aiWaitBuiltinBtn" class="btn btn-outline">내장 AI 사용하기</button>
-          <button type="button" id="aiWaitKeepBtn" class="btn btn-primary">계속 기다리기</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- 토스트 알림 -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <script defer src="data.js"></script>
-  <script defer src="ai.js"></script>
   <script defer src="app.js"></script>
 </body>
 </html>
