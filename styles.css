@@ -2048,3 +2048,54 @@ textarea {
   gap: 6px;
   margin-top: 2px;
 }
+
+/* ==================== Teacher Gem Banner & Submissions ==================== */
+.gem-banner-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: linear-gradient(135deg, #eef3ff 0%, #f5f3ff 100%);
+  border-color: #c7d7fe;
+}
+
+.gem-banner-info {
+  flex: 1;
+  min-width: 260px;
+}
+
+.gem-open-btn {
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.admin-sub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-sub-item {
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-sub-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-sub-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}

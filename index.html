@@ -20,8 +20,8 @@
         <div class="brand">
           <div class="brand-badge" aria-hidden="true">창체</div>
           <div>
-            <h1 class="brand-title">창체 활동 기록 &amp; 생기부 스튜디오</h1>
-            <p class="brand-sub">자율·자치 활동 수집부터 활동별 역량 기반 생기부 초안까지</p>
+            <h1 class="brand-title">창체 활동 기록 스튜디오</h1>
+            <p class="brand-sub">자율·자치 활동 수집부터 반별 지정 활동 관리까지</p>
           </div>
         </div>
 
@@ -29,11 +29,8 @@
           <button type="button" class="mode-btn is-active" data-mode="student">
             <span class="mode-dot student-dot"></span>학생 작성 화면
           </button>
-          <button type="button" class="mode-btn" data-mode="teacher">
-            <span class="mode-dot teacher-dot"></span>교사 생기부 작성 🔒
-          </button>
           <button type="button" class="mode-btn" data-mode="activities">
-            <span class="mode-dot admin-dot"></span>지정 활동 관리 🔒
+            <span class="mode-dot admin-dot"></span>교사용 페이지 🔒
           </button>
         </nav>
 
@@ -43,7 +40,6 @@
             <span id="aiStatusText">교사 로그인 필요</span>
           </button>
           <button type="button" id="logoutTeacherBtn" class="btn btn-outline btn-sm is-hidden">로그아웃</button>
-          <button type="button" id="openSettingsBtn" class="btn btn-ghost btn-sm is-hidden">설정 · 백업</button>
         </div>
       </div>
     </header>
@@ -321,194 +317,14 @@
         </div>
       </section>
 
-      <!-- ==================== 2. 교사 생기부 작성 화면 ==================== -->
-      <section id="teacherView" class="view-section" aria-labelledby="teacherViewHeading">
-        <div class="teacher-layout">
-          <!-- 좌측 패널: 학생 목록 -->
-          <aside class="card student-list-panel">
-            <div class="panel-header">
-              <div>
-                <span class="eyebrow">STUDENTS</span>
-                <h2 id="teacherViewHeading" class="panel-title">학생 목록</h2>
-              </div>
-              <span id="studentCountBadge" class="count-pill">0명</span>
-            </div>
-
-            <div class="search-box" style="display:flex;flex-direction:column;gap:8px;">
-              <select id="teacherClassFilter" class="select" aria-label="반 필터">
-                <option value="all">전체 반</option>
-                <option value="1">1반</option>
-                <option value="2">2반</option>
-                <option value="3">3반</option>
-                <option value="4">4반</option>
-                <option value="5">5반</option>
-                <option value="6">6반</option>
-                <option value="7">7반</option>
-              </select>
-              <input
-                id="teacherStudentSearch"
-                type="search"
-                class="input"
-                placeholder="학번 또는 이름 검색..."
-              />
-            </div>
-
-            <div id="teacherStudentList" class="student-list"></div>
-          </aside>
-
-          <!-- 우측 메인 워크스페이스 -->
-          <div class="teacher-workspace">
-            <!-- 학생 요약 헤더 -->
-            <div id="teacherStudentHeader" class="card teacher-hero-card"></div>
-
-            <!-- STEP 1: 학생 활동 고르기 + 활동별 강조 역량 선택 -->
-            <section class="card step-card">
-              <div class="step-header">
-                <div class="step-title-wrap">
-                  <span class="step-badge">STEP 1</span>
-                  <div>
-                    <h3 class="step-title">학생 활동 선택 &amp; 활동별 강조 역량 입력</h3>
-                    <p class="step-desc">
-                      생기부에 반영할 활동을 고른 뒤, <strong>각 활동마다</strong> 강조할 역량을 직접 입력하세요.
-                    </p>
-                  </div>
-                </div>
-                <div class="step-actions">
-                  <button type="button" id="selectAllActivitiesBtn" class="btn btn-outline btn-xs">전체 선택</button>
-                  <button type="button" id="clearSelectedActivitiesBtn" class="btn btn-ghost btn-xs">선택 해제</button>
-                </div>
-              </div>
-
-              <div id="teacherActivitiesContainer" class="teacher-activities-grid"></div>
-
-              <div class="step-footer-bar">
-                <div class="selection-summary">
-                  선택된 활동: <strong id="selectedActivityCount">0개</strong>
-                  <span id="selectedAreaHint" class="area-hint-pill"></span>
-                </div>
-                <span class="hint-text">각 활동 카드 안의 입력칸에 강조할 역량을 적으세요.</span>
-              </div>
-            </section>
-
-            <!-- STEP 2: 선택 요약 & 생기부 초안 생성 조건 -->
-            <section class="card step-card" id="draftSetupStepCard">
-              <div class="step-header">
-                <div class="step-title-wrap">
-                  <span class="step-badge">STEP 2</span>
-                  <div>
-                    <h3 class="step-title">활동별 선택 역량 확인 및 초안 생성 설정</h3>
-                    <p class="step-desc">
-                      위에서 선택한 활동과 각 활동별 강조 역량을 묶고, 생기부 작성 가이드를 준수해 초안을 작성합니다.
-                    </p>
-                  </div>
-                </div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <button type="button" id="openGuideModalBtn" class="btn btn-outline btn-sm">
-                    📘 생기부 작성 가이드 (<span id="guideStatusBadgeText">기본 가이드 적용</span>)
-                  </button>
-                </div>
-              </div>
-
-              <div id="selectedPairSummary" class="pair-summary-box">
-                1단계에서 활동을 선택하고 각 활동의 강조 역량을 골라주세요.
-              </div>
-
-              <div class="draft-control-bar">
-                <div class="draft-options-row">
-                  <div class="field-inline">
-                    <span class="field-label-sm">기재 영역</span>
-                    <span class="area-badge autonomy">자율·자치활동 특기사항</span>
-                  </div>
-                  <div class="field-inline">
-                    <label for="draftLengthSelect" class="field-label-sm">목표 분량</label>
-                    <select id="draftLengthSelect" class="select-sm">
-                      <option value="short">간결형 (약 350~450자)</option>
-                      <option value="standard" selected>표준형 (약 500~650자)</option>
-                      <option value="detailed">심화형 (약 700~900자)</option>
-                    </select>
-                  </div>
-                  <div class="field-inline flex-grow">
-                    <label for="teacherMemoInput" class="field-label-sm">교사 관찰/추가 지시 (선택)</label>
-                    <input
-                      id="teacherMemoInput"
-                      type="text"
-                      class="input input-sm"
-                      placeholder="예: 모둠 갈등을 중재한 태도와 후속 보고서 작성까지 연결해 강조"
-                    />
-                  </div>
-                </div>
-                <div class="draft-generate-row">
-                  <button type="button" id="generateDraftBtn" class="btn btn-primary btn-lg" disabled>
-                    활동별 선택 역량으로 생기부 초안 작성하기
-                  </button>
-                </div>
-              </div>
-            </section>
-
-            <!-- STEP 3: 생기부 초안 편집 및 저장 -->
-            <section class="card step-card" id="draftStepCard">
-              <div class="step-header">
-                <div class="step-title-wrap">
-                  <span class="step-badge">STEP 3</span>
-                  <div>
-                    <h3 class="step-title">학교생활기록부 초안 검토 및 저장</h3>
-                    <p class="step-desc">
-                      생성된 초안을 바로 다듬고 NEIS 글자 수·바이트를 확인한 뒤 저장하거나 복사하세요.
-                    </p>
-                  </div>
-                </div>
-                <div class="byte-meter" id="byteMeter">
-                  <span id="charCountText">0자</span>
-                  <span class="sep">·</span>
-                  <span id="byteCountText">0 Byte</span>
-                </div>
-              </div>
-
-              <div id="draftNoticeBar" class="draft-notice is-hidden"></div>
-
-              <textarea
-                id="draftOutputTextarea"
-                class="draft-textarea"
-                rows="8"
-                placeholder="1~2단계에서 활동과 활동별 역량을 선택한 뒤 [생기부 초안 작성하기]를 누르면 여기에 초안이 작성됩니다."
-              ></textarea>
-
-              <div id="draftGuardrailNotice" class="guardrail-box is-hidden"></div>
-
-              <div class="draft-footer">
-                <div class="draft-footer-left">
-                  <button type="button" id="regenerateDraftBtn" class="btn btn-outline btn-sm" disabled>
-                    다시 작성
-                  </button>
-                </div>
-                <div class="draft-footer-right">
-                  <button type="button" id="copyDraftBtn" class="btn btn-outline" disabled>
-                    초안 복사
-                  </button>
-                  <button type="button" id="saveDraftBtn" class="btn btn-primary" disabled>
-                    학생 기록에 초안 저장
-                  </button>
-                </div>
-              </div>
-
-              <!-- 저장된 초안 목록 -->
-              <div id="savedDraftsSection" class="saved-drafts-section is-hidden">
-                <h4 class="saved-drafts-title">이 학생의 저장된 생기부 초안</h4>
-                <div id="savedDraftsList" class="saved-drafts-list"></div>
-              </div>
-            </section>
-          </div>
-        </div>
-      </section>
-
-      <!-- ==================== 교사 로그인 / 회원가입 화면 ==================== -->
+      <!-- ==================== 교사 로그인 화면 ==================== -->
       <section id="teacherAuthView" class="view-section" aria-labelledby="teacherAuthHeading">
         <div class="card auth-card">
           <div class="auth-header">
             <div class="lock-icon" aria-hidden="true">👩‍🏫</div>
             <h2 id="teacherAuthHeading" class="lock-title">교사 전용 로그인</h2>
             <p class="lock-desc">
-              등록된 교사 계정으로 로그인한 뒤 생기부 작성과 지정 활동 관리를 이용할 수 있습니다.
+              등록된 교사 계정으로 로그인한 뒤 교사용 페이지(지정 활동 관리 · 제출 현황)를 이용할 수 있습니다.
             </p>
           </div>
 
@@ -530,16 +346,36 @@
         </div>
       </section>
 
-      <!-- ==================== 3. 교사 지정 활동 관리 화면 ==================== -->
+      <!-- ==================== 2. 교사용 페이지 ==================== -->
       <section id="activitiesView" class="view-section" aria-labelledby="activitiesViewHeading">
         <div id="adminContentPanel" class="activities-admin-layout">
+          <!-- Gemini 젬 바로가기 카드 -->
+          <div class="card gem-banner-card">
+            <div class="gem-banner-info">
+              <span class="eyebrow">GEMINI GEM</span>
+              <h2 class="card-title" style="margin-bottom:4px;">생기부 작성 전용 Gemini 젬 열기</h2>
+              <p class="card-desc" style="margin:0;">
+                아래에서 학생이 제출한 활동 내용을 <strong>내용 복사</strong>한 뒤, Gemini 젬을 새 창으로 열어 바로 붙여넣어 활용하세요.
+                <span class="muted-text">(보안 정책상 Gemini 젬은 새 창으로 열립니다.)</span>
+              </p>
+            </div>
+            <a
+              href="https://gemini.google.com/gem/1ic8HZWi6Jv7UxqyKuvbMQ-RzaZEi0ZRM?usp=sharing"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-primary btn-lg gem-open-btn"
+            >
+              ✨ Gemini 젬 새 창으로 열기 ↗
+            </a>
+          </div>
+
           <div class="card">
             <div class="card-header">
               <div>
-                <span class="eyebrow">CLASS ACTIVITY CATALOG</span>
-                <h2 id="activitiesViewHeading" class="card-title">반별 지정 창체 활동 관리</h2>
+                <span class="eyebrow">TEACHER PAGE · ACTIVITY CATALOG</span>
+                <h2 id="activitiesViewHeading" class="card-title">교사용 페이지 · 반별 지정 창체 활동 관리</h2>
                 <p class="card-desc">
-                  먼저 반(1반~7반)을 선택한 후, 자율·자치 지정 활동을 추가·관리하세요.
+                  먼저 반(1반~7반)을 선택한 후, 자율·자치 지정 활동을 추가·관리하고 아래에서 해당 반 학생의 제출 기록을 확인·복사하세요.
                 </p>
               </div>
             </div>
@@ -593,55 +429,67 @@
               <div id="autonomyCatalogList" class="catalog-list"></div>
             </div>
           </div>
+
+          <!-- 반별 학생 제출 활동 열람 & 복사 -->
+          <div class="card">
+            <div class="card-header" style="margin-bottom:14px;">
+              <div>
+                <span class="eyebrow">STUDENT SUBMISSIONS</span>
+                <h3 class="card-title" style="font-size:17px;">
+                  <span id="adminSubClassLabel">1반</span> 학생 제출 활동 기록
+                </h3>
+                <p class="card-desc">위에서 선택한 반의 제출 기록을 확인하고, [내용 복사]를 눌러 Gemini 젬에 바로 붙여넣으세요.</p>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <input
+                  id="adminSubmissionSearch"
+                  type="search"
+                  class="input input-sm"
+                  placeholder="학번·이름·활동명 검색..."
+                  style="width:200px;"
+                />
+                <span id="adminSubCountBadge" class="count-pill">0건</span>
+              </div>
+            </div>
+            <div id="adminSubmissionsList" class="admin-sub-list"></div>
+          </div>
+
+          <!-- 구글 시트 연동 · 데이터 백업 관리 (교사용 페이지 내장) -->
+          <div class="card">
+            <div class="card-header" style="margin-bottom:14px;">
+              <div>
+                <span class="eyebrow">SYNC &amp; BACKUP</span>
+                <h3 class="card-title" style="font-size:17px;">구글 시트 연동 · 파일 내보내기</h3>
+                <p id="gasUrlAdminHint" class="card-desc">
+                  관리자(tony3120) 계정으로 로그인한 경우에만 시트 URL을 수정할 수 있습니다.
+                </p>
+              </div>
+            </div>
+
+            <div class="field-group" style="margin-bottom:12px;">
+              <label for="gasUrlInput" class="field-label">Apps Script 웹앱 URL</label>
+              <input
+                id="gasUrlInput"
+                type="url"
+                class="input"
+                placeholder="https://script.google.com/macros/s/.../exec"
+              />
+            </div>
+
+            <div class="modal-inline-actions" style="flex-wrap:wrap;gap:8px;">
+              <button type="button" id="saveSecuritySyncBtn" class="btn btn-primary btn-sm">시트 URL 저장</button>
+              <button type="button" id="syncFromSheetBtn" class="btn btn-outline btn-sm">구글 시트에서 새로고침</button>
+              <button type="button" id="exportCsvBtn" class="btn btn-outline btn-sm">학생 활동 CSV 내보내기</button>
+              <button type="button" id="exportJsonBtn" class="btn btn-outline btn-sm">전체 데이터 JSON 백업</button>
+              <label id="importJsonLabel" class="btn btn-outline btn-sm file-btn">
+                JSON 백업 불러오기
+                <input id="importJsonInput" type="file" accept=".json,application/json" hidden />
+              </label>
+            </div>
+          </div>
         </div>
       </section>
     </main>
-  </div>
-
-  <!-- 설정 및 백업 모달 -->
-  <div id="settingsModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="settingsModalTitle" class="modal-title">구글 시트 연동 · 데이터 백업 관리</h2>
-        <button type="button" id="closeSettingsModalBtn" class="btn btn-ghost btn-sm" aria-label="닫기">닫기</button>
-      </div>
-
-      <div class="modal-body">
-        <div class="modal-section">
-          <h3 class="modal-subtitle">1. 구글 시트(Apps Script) 연동</h3>
-          <p id="gasUrlAdminHint" class="modal-desc">
-            관리자(tony3120) 계정으로 로그인한 경우에만 시트 URL을 수정할 수 있습니다.
-          </p>
-          <div class="field-group">
-            <label for="gasUrlInput" class="field-label">Apps Script 웹앱 URL (선택)</label>
-            <input
-              id="gasUrlInput"
-              type="url"
-              class="input"
-              placeholder="https://script.google.com/macros/s/.../exec"
-            />
-          </div>
-          <div class="modal-inline-actions">
-            <button type="button" id="saveSecuritySyncBtn" class="btn btn-primary btn-sm">시트 URL 저장</button>
-            <button type="button" id="syncFromSheetBtn" class="btn btn-outline btn-sm">구글 시트에서 불러오기</button>
-          </div>
-        </div>
-
-        <hr class="modal-divider" />
-
-        <div class="modal-section">
-          <h3 class="modal-subtitle">2. 파일 백업 및 내보내기</h3>
-          <div class="modal-btn-grid">
-            <button type="button" id="exportCsvBtn" class="btn btn-outline">생기부·활동 CSV 내보내기</button>
-            <button type="button" id="exportJsonBtn" class="btn btn-outline">전체 데이터 JSON 백업</button>
-            <label id="importJsonLabel" class="btn btn-outline file-btn">
-              JSON 백업 불러오기
-              <input id="importJsonInput" type="file" accept=".json,application/json" hidden />
-            </label>
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
 
   <!-- 학생 활동 자세히 보기 모달 -->
@@ -656,69 +504,8 @@
       </div>
       <div id="detailModalBody" class="modal-body"></div>
       <div class="modal-footer-bar">
-        <button type="button" id="detailModalToggleSelectBtn" class="btn btn-primary btn-sm">이 활동 선택하기</button>
+        <button type="button" id="detailModalCopySubBtn" class="btn btn-primary btn-sm">내용 복사 (젬 붙여넣기용)</button>
         <button type="button" id="closeDetailModalFooterBtn" class="btn btn-outline btn-sm">닫기</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 생기부 작성 가이드 설정 모달 -->
-  <div id="guideModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
-    <div class="modal-card modal-card-lg">
-      <div class="modal-header">
-        <div>
-          <h2 id="guideModalTitle" class="modal-title">생기부 작성 가이드 관리</h2>
-          <p class="modal-subtitle-sm">여기에 등록된 가이드 규칙과 금지어를 벗어나지 않도록 초안 작성 및 검토 시 적용됩니다.</p>
-        </div>
-        <button type="button" id="closeGuideModalBtn" class="btn btn-ghost btn-sm">닫기</button>
-      </div>
-      <div class="modal-body">
-        <div class="guide-upload-bar">
-          <div>
-            <strong>가이드 파일 업로드</strong>
-            <p class="modal-desc" style="margin:2px 0 0;">
-              <code>.txt</code>, <code>.md</code>, <code>.csv</code>, <code>.pdf</code> 파일을 올리거나, 한글(HWP)·워드 파일은 본문을 복사해 아래에 붙여넣으세요.
-            </p>
-          </div>
-          <label class="btn btn-outline btn-sm file-btn">
-            파일 선택하기
-            <input id="guideFileInput" type="file" accept=".txt,.md,.csv,.pdf,.hwp,.hwpx,.doc,.docx" hidden />
-          </label>
-        </div>
-
-        <div class="field-group">
-          <div class="field-label-row">
-            <label for="guideTitleInput" class="field-label">가이드 제목</label>
-            <button type="button" id="resetDefaultGuideBtn" class="btn-link">기본 교육부 가이드로 되돌리기</button>
-          </div>
-          <input id="guideTitleInput" type="text" class="input" placeholder="예: 2026학년도 학교생활기록부 창체 기재 가이드" />
-        </div>
-
-        <div class="field-group">
-          <label for="guideTextInput" class="field-label">가이드 본문 (생기부 작성 시 준수할 규칙)</label>
-          <textarea
-            id="guideTextInput"
-            class="textarea"
-            rows="9"
-            placeholder="기재 원칙, 문체, 필수 포함 요소, 금지 사항 등을 입력하거나 파일을 업로드하세요."
-          ></textarea>
-        </div>
-
-        <div class="field-group">
-          <label for="guideForbiddenInput" class="field-label">
-            추가 금지어 / 주의 표현 (쉼표로 구분)
-          </label>
-          <input
-            id="guideForbiddenInput"
-            type="text"
-            class="input"
-            placeholder="예: 1등, 최우수, 영재, 대학교, 학원, 스펙"
-          />
-        </div>
-
-        <div class="modal-inline-actions" style="justify-content:flex-end;">
-          <button type="button" id="saveGuideBtn" class="btn btn-primary">가이드 저장 및 적용</button>
-        </div>
       </div>
     </div>
   </div>

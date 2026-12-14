@@ -123,6 +123,7 @@
     selectedSubmissionIds: new Set(),
     customCompetencyBySub: {}, // { [subId]: string }
     adminClassNum: 1,
+    adminSubSearch: "",
     detailModalSubId: null,
     isGenerating: false
   };
@@ -281,7 +282,6 @@
         state.guide = data.guide;
       }
       saveState();
-      updateGuideBadgeUI();
       updateAiStatusUI();
       switchMode(ui.mode);
       if (!silent) showToast("구글 시트 데이터를 불러왔습니다.", "success");
@@ -292,26 +292,22 @@
 
   // ==================== Mode Navigation & Teacher Auth ====================
   function switchMode(mode) {
-    ui.mode = mode;
+    const normalized = mode === "teacher" ? "activities" : mode;
+    ui.mode = normalized;
     document.querySelectorAll(".mode-btn").forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.mode === mode);
+      btn.classList.toggle("is-active", btn.dataset.mode === normalized);
     });
 
     const teacher = getCurrentTeacher();
-    const needsAuth = (mode === "teacher" || mode === "activities") && !teacher;
+    const needsAuth = normalized === "activities" && !teacher;
 
-    document.getElementById("studentView").classList.toggle("is-visible", mode === "student");
+    document.getElementById("studentView").classList.toggle("is-visible", normalized === "student");
     document.getElementById("teacherAuthView").classList.toggle("is-visible", needsAuth);
-    document.getElementById("teacherView").classList.toggle("is-visible", mode === "teacher" && Boolean(teacher));
-    document.getElementById("activitiesView").classList.toggle("is-visible", mode === "activities" && Boolean(teacher));
+    document.getElementById("activitiesView").classList.toggle("is-visible", normalized === "activities" && Boolean(teacher));
 
-    if (mode === "student") {
+    if (normalized === "student") {
       renderStudentView();
-    } else if (needsAuth) {
-      // Login form only
-    } else if (mode === "teacher") {
-      renderTeacherView();
-    } else if (mode === "activities") {
+    } else if (!needsAuth && normalized === "activities") {
       renderAdminCatalog();
     }
   }
@@ -320,34 +316,18 @@
     const pill = document.getElementById("aiStatusPill");
     const text = document.getElementById("aiStatusText");
     const logoutBtn = document.getElementById("logoutTeacherBtn");
-    const settingsBtn = document.getElementById("openSettingsBtn");
     const teacher = getCurrentTeacher();
 
     if (!teacher) {
       pill.classList.remove("is-live");
       text.textContent = "교사 로그인 필요";
       logoutBtn.classList.add("is-hidden");
-      settingsBtn.classList.add("is-hidden");
       return;
     }
 
     logoutBtn.classList.remove("is-hidden");
-    settingsBtn.classList.remove("is-hidden");
     pill.classList.add("is-live");
     text.textContent = `${teacher.name} 로그인 중`;
-  }
-
-  function updateGuideBadgeUI() {
-    const badgeEl = document.getElementById("guideStatusBadgeText");
-    if (!badgeEl) return;
-    const title = (state.guide?.title || "").trim();
-    if (!state.guide?.text?.trim()) {
-      badgeEl.textContent = "미등록";
-    } else if (title.length > 14) {
-      badgeEl.textContent = `${title.slice(0, 14)}…`;
-    } else {
-      badgeEl.textContent = title || "가이드 적용 중";
-    }
   }
 
   // ==================== 1. Student View ====================
@@ -752,384 +732,6 @@
     showToast("작성 예시를 채웠습니다. 바로 수정하거나 제출해 보세요.");
   }
 
-  // ==================== 2. Teacher View ====================
-  function renderTeacherStudentList() {
-    const students = getGroupedStudents();
-    const listEl = document.getElementById("teacherStudentList");
-    const countBadge = document.getElementById("studentCountBadge");
-
-    const filtered = students.filter((st) => {
-      const studentClass = parseClassFromStudentId(st.studentId) || st.submissions[0]?.classNum || null;
-      const matchesClass =
-        ui.teacherClassFilter === "all" || String(studentClass) === String(ui.teacherClassFilter);
-      const matchesSearch =
-        !ui.teacherSearchQuery ||
-        st.studentId.includes(ui.teacherSearchQuery) ||
-        st.studentName.includes(ui.teacherSearchQuery);
-      return matchesClass && matchesSearch;
-    });
-
-    countBadge.textContent = `${filtered.length}명`;
-
-    if (filtered.length === 0) {
-      listEl.innerHTML = `<div class="muted-text">조건에 맞는 학생이 없습니다.</div>`;
-      ui.selectedStudentKey = null;
-      return;
-    }
-
-    if (!ui.selectedStudentKey || !filtered.some((s) => s.key === ui.selectedStudentKey)) {
-      ui.selectedStudentKey = filtered[0].key;
-      ui.selectedSubmissionIds.clear();
-    }
-
-    listEl.innerHTML = filtered
-      .map((st) => {
-        const totalCount = st.submissions.length;
-        const draftCount = state.drafts.filter((d) => d.studentKey === st.key).length;
-        const isActive = st.key === ui.selectedStudentKey;
-
-        return `
-          <button type="button" class="student-item-btn ${isActive ? "is-active" : ""}" data-student-key="${escapeHtml(
-            st.key
-          )}">
-            <div class="student-item-row">
-              <span class="student-item-name">${escapeHtml(st.studentName)}</span>
-              <span class="student-item-id">${escapeHtml(st.studentId)}</span>
-            </div>
-            <div class="student-item-badges">
-              <span class="mini-stat">활동 ${totalCount}건</span>
-              ${draftCount > 0 ? `<span class="mini-stat has-draft">초안 ${draftCount}</span>` : ""}
-            </div>
-          </button>
-        `;
-      })
-      .join("");
-  }
-
-  function getSelectedStudentObj() {
-    const students = getGroupedStudents();
-    return students.find((s) => s.key === ui.selectedStudentKey) || null;
-  }
-
-  function getSelectedSubmissions(student) {
-    if (!student) return [];
-    return student.submissions.filter((s) => ui.selectedSubmissionIds.has(s.id));
-  }
-
-  function renderPerActivityCompetencyBox(sub) {
-    const customVal = ui.customCompetencyBySub[sub.id] || "";
-
-    return `
-      <div class="per-act-comp-box">
-        <div class="per-act-comp-header">
-          <span class="per-act-comp-title">이 활동에서 강조할 역량</span>
-        </div>
-        <div class="per-act-direct-row">
-          <input
-            type="text"
-            class="input per-act-direct-input"
-            data-direct-comp-sub="${escapeHtml(sub.id)}"
-            value="${escapeHtml(customVal)}"
-            placeholder="강조할 역량을 입력하세요 (예: 공동체 소통 역량, 문제해결력)"
-            maxlength="40"
-          />
-        </div>
-        <span class="muted-text">입력한 역량을 중심으로 생기부 초안에 반영됩니다.</span>
-      </div>
-    `;
-  }
-
-  function renderTeacherWorkspace() {
-    const student = getSelectedStudentObj();
-    const heroEl = document.getElementById("teacherStudentHeader");
-    const activitiesEl = document.getElementById("teacherActivitiesContainer");
-
-    if (!student) {
-      heroEl.innerHTML = `<div><h3 class="hero-student-title">선택된 학생이 없습니다</h3><p class="hero-student-meta">학생 작성 화면에서 기록을 제출하거나 검색 조건을 변경해 주세요.</p></div>`;
-      activitiesEl.innerHTML = "";
-      document.getElementById("selectedActivityCount").textContent = "0개";
-      document.getElementById("savedDraftsSection").classList.add("is-hidden");
-      renderSelectedPairsSummary();
-      return;
-    }
-
-    const autoSubs = student.submissions.filter((s) => s.area === "autonomy");
-    const careerSubs = student.submissions.filter((s) => s.area === "career");
-    const otherSubs = student.submissions.filter((s) => s.area === "other");
-    const studentAddedCount = student.submissions.filter((s) => s.activityOrigin === "student").length;
-    const savedDrafts = state.drafts.filter((d) => d.studentKey === student.key);
-
-    heroEl.innerHTML = `
-      <div>
-        <h3 class="hero-student-title">${escapeHtml(student.studentId)} ${escapeHtml(student.studentName)}</h3>
-        <p class="hero-student-meta">활동 카드를 체크한 뒤, 각 활동별로 강조할 역량을 선택하세요.</p>
-      </div>
-      <div class="hero-stats">
-        <div class="hero-stat-box">
-          <span class="hero-stat-num">${student.submissions.length}</span>
-          <span class="hero-stat-label">자율·자치 활동</span>
-        </div>
-        <div class="hero-stat-box">
-          <span class="hero-stat-num">${studentAddedCount}</span>
-          <span class="hero-stat-label">학생 추가</span>
-        </div>
-        <div class="hero-stat-box">
-          <span class="hero-stat-num">${savedDrafts.length}</span>
-          <span class="hero-stat-label">저장 초안</span>
-        </div>
-      </div>
-    `;
-
-    const visibleSubs = student.submissions;
-
-    if (visibleSubs.length === 0) {
-      activitiesEl.innerHTML = `<div class="muted-text">해당 영역에 제출된 활동이 없습니다.</div>`;
-    } else {
-      activitiesEl.innerHTML = visibleSubs
-        .map((sub) => {
-          const isChecked = ui.selectedSubmissionIds.has(sub.id);
-          const areaLabel = AREA_META[sub.area]?.label || sub.area;
-          const originBadge =
-            sub.activityOrigin === "student"
-              ? `<span class="origin-tag student">학생 추가</span>`
-              : `<span class="origin-tag teacher">교사 지정</span>`;
-
-          const summarySnippet = [sub.role ? `[역할: ${sub.role}]` : "", sub.content || sub.motivation]
-            .filter(Boolean)
-            .join(" ");
-
-          return `
-            <div class="submission-select-card ${isChecked ? "is-checked" : ""}" data-sub-card="${escapeHtml(sub.id)}">
-              <div class="submission-card-top">
-                <label class="submission-check-row" onclick="event.stopPropagation()">
-                  <input type="checkbox" class="submission-checkbox" data-sub-checkbox="${escapeHtml(sub.id)}" ${
-                    isChecked ? "checked" : ""
-                  } />
-                  <span class="area-badge ${sub.area}">${areaLabel}</span>
-                  ${originBadge}
-                </label>
-                <span class="submission-meta">${escapeHtml(sub.period || "")}</span>
-              </div>
-              <div class="submission-title">${escapeHtml(sub.activityTitle)}</div>
-              <div class="submission-summary-row">
-                <p class="submission-summary-clamp">${escapeHtml(summarySnippet)}</p>
-                <button type="button" class="btn btn-outline btn-xs" data-detail-sub="${escapeHtml(sub.id)}">
-                  자세히 보기
-                </button>
-              </div>
-              ${renderPerActivityCompetencyBox(sub)}
-            </div>
-          `;
-        })
-        .join("");
-    }
-
-    updateTeacherSelectionSummary();
-    renderSelectedPairsSummary();
-    renderSavedDrafts(savedDrafts);
-  }
-
-  function updateTeacherSelectionSummary() {
-    const student = getSelectedStudentObj();
-    const selected = getSelectedSubmissions(student);
-    const countEl = document.getElementById("selectedActivityCount");
-    const hintEl = document.getElementById("selectedAreaHint");
-
-    countEl.textContent = `${selected.length}개`;
-
-    if (selected.length === 0) {
-      hintEl.textContent = "";
-      return;
-    }
-
-    hintEl.textContent = "(자율·자치활동 특기사항 초안 작성)";
-  }
-
-  function getSelectedPairs() {
-    const student = getSelectedStudentObj();
-    const selected = getSelectedSubmissions(student);
-    return selected.map((sub) => {
-      const customName = (ui.customCompetencyBySub[sub.id] || "").trim();
-      if (customName) {
-        return {
-          submission: sub,
-          competency: {
-            id: "custom",
-            name: customName,
-            reason: "교사 직접 입력 역량",
-            clauseAngle: `${attachEulReul(customName)} 중심으로 발휘함.`
-          }
-        };
-      }
-      return { submission: sub, competency: null };
-    });
-  }
-
-  function renderSelectedPairsSummary() {
-    const box = document.getElementById("selectedPairSummary");
-    const genBtn = document.getElementById("generateDraftBtn");
-    const pairs = getSelectedPairs();
-
-    if (pairs.length === 0) {
-      box.innerHTML = "1단계에서 활동을 선택하고 각 활동마다 강조할 역량을 입력해 주세요.";
-      genBtn.disabled = true;
-      return;
-    }
-
-    const allReady = pairs.every((p) => p.competency !== null);
-    box.innerHTML = pairs
-      .map(({ submission, competency }) => {
-        return `
-          <div class="pair-summary-item">
-            <span><strong>[${AREA_META[submission.area]?.label}]</strong> ${escapeHtml(submission.activityTitle)}</span>
-            ${
-              competency
-                ? `<span class="pair-summary-comp">강조 역량: ${escapeHtml(competency.name)}</span>`
-                : `<span class="pair-summary-comp is-missing">역량 미입력 (위 카드에 입력)</span>`
-            }
-          </div>
-        `;
-      })
-      .join("");
-
-    genBtn.disabled = !allReady || ui.isGenerating;
-  }
-
-  function updateDraftStatsAndGuardrails() {
-    const text = document.getElementById("draftOutputTextarea").value;
-    const targetArea = "autonomy";
-    const limitBytes = AREA_META[targetArea]?.neisLimitBytes || 1500;
-
-    const stats = calculateNeisStats(text);
-    const meter = document.getElementById("byteMeter");
-    document.getElementById("charCountText").textContent = `${stats.charCount}자 (공백제외 ${stats.charCountNoSpace}자)`;
-    document.getElementById("byteCountText").textContent = `${stats.bytes} / ${limitBytes} Byte`;
-    meter.classList.toggle("is-warning", stats.bytes > limitBytes);
-
-    const hasContent = Boolean(text.trim());
-    document.getElementById("copyDraftBtn").disabled = !hasContent;
-    document.getElementById("saveDraftBtn").disabled = !hasContent;
-
-    const warnings = checkSaengibuGuardrails(text, state.guide);
-    const guardrailBox = document.getElementById("draftGuardrailNotice");
-    if (warnings.length > 0) {
-      guardrailBox.classList.remove("is-hidden");
-      guardrailBox.innerHTML = `<strong>기재 유의사항 점검:</strong> ${warnings.map(escapeHtml).join(" / ")}`;
-    } else {
-      guardrailBox.classList.add("is-hidden");
-      guardrailBox.textContent = "";
-    }
-  }
-
-  function handleGenerateDraft() {
-    const student = getSelectedStudentObj();
-    const pairs = getSelectedPairs();
-    if (!student || pairs.length === 0 || pairs.some((p) => !p.competency)) {
-      showToast("선택한 모든 활동의 강조 역량을 먼저 입력해 주세요.", "warning");
-      return;
-    }
-
-    const targetArea = "autonomy";
-    const lengthMode = document.getElementById("draftLengthSelect").value;
-    const teacherMemo = document.getElementById("teacherMemoInput").value.trim();
-
-    const draftText = builtinGenerateDraft({
-      pairs,
-      targetArea,
-      lengthMode,
-      teacherMemo,
-      guide: state.guide
-    });
-
-    const noticeBar = document.getElementById("draftNoticeBar");
-    const pairSummaryLabel = pairs
-      .map((p) => `${p.submission.activityTitle}(${p.competency.name})`)
-      .join(" · ");
-
-    document.getElementById("draftOutputTextarea").value = draftText;
-    noticeBar.classList.remove("is-hidden");
-    noticeBar.textContent = `반영 내역: ${pairSummaryLabel}`;
-    document.getElementById("regenerateDraftBtn").disabled = false;
-    updateDraftStatsAndGuardrails();
-    showToast("활동별 역량을 반영한 생기부 초안이 작성되었습니다.", "success");
-  }
-
-  function handleSaveDraft() {
-    const student = getSelectedStudentObj();
-    const text = document.getElementById("draftOutputTextarea").value.trim();
-    if (!student || !text) return;
-
-    const targetArea = "autonomy";
-    const pairs = getSelectedPairs();
-    const compSummary =
-      pairs.length > 0
-        ? pairs.map((p) => p.competency?.name).filter(Boolean).join(" / ")
-        : "교사 직접 작성";
-
-    const draftItem = {
-      id: uid("draft"),
-      studentKey: student.key,
-      studentId: student.studentId,
-      studentName: student.studentName,
-      area: targetArea,
-      competencyName: compSummary,
-      activityTitles: pairs.map((p) => p.submission.activityTitle),
-      text,
-      updatedAt: new Date().toISOString()
-    };
-
-    state.drafts.unshift(draftItem);
-    saveState();
-    renderTeacherView();
-    showToast(`${student.studentName} 학생의 ${AREA_META[targetArea].label} 초안이 저장되었습니다.`, "success");
-
-    if (state.settings.gasUrl) {
-      postToGas("saveDraft", draftItem).catch(() => {});
-    }
-  }
-
-  function renderSavedDrafts(savedDrafts) {
-    const section = document.getElementById("savedDraftsSection");
-    const listEl = document.getElementById("savedDraftsList");
-
-    if (!savedDrafts || savedDrafts.length === 0) {
-      section.classList.add("is-hidden");
-      listEl.innerHTML = "";
-      return;
-    }
-
-    section.classList.remove("is-hidden");
-    listEl.innerHTML = savedDrafts
-      .map((d) => {
-        const stats = calculateNeisStats(d.text);
-        const dateStr = d.updatedAt ? d.updatedAt.slice(0, 10) : "";
-        return `
-          <div class="saved-draft-card">
-            <div class="saved-draft-top">
-              <div class="saved-draft-meta">
-                <span class="area-badge ${d.area}">${AREA_META[d.area]?.label || d.area}</span>
-                <strong>${escapeHtml(d.competencyName)}</strong>
-                <span>· ${stats.charCount}자 / ${stats.bytes} Byte · ${dateStr}</span>
-              </div>
-              <div class="catalog-item-actions">
-                <button type="button" class="btn btn-outline btn-xs" data-load-draft="${escapeHtml(d.id)}">편집창에 불러오기</button>
-                <button type="button" class="btn btn-outline btn-xs" data-copy-draft="${escapeHtml(d.id)}">복사</button>
-                <button type="button" class="btn btn-danger-outline btn-xs" data-delete-draft="${escapeHtml(d.id)}">삭제</button>
-              </div>
-            </div>
-            <p class="saved-draft-text">${escapeHtml(d.text)}</p>
-          </div>
-        `;
-      })
-      .join("");
-  }
-
-  function renderTeacherView() {
-    renderTeacherStudentList();
-    renderTeacherWorkspace();
-    updateDraftStatsAndGuardrails();
-  }
-
   // ==================== 3. Admin Activity Catalog View (Class-based) ====================
   function renderAdminCatalog() {
     document.querySelectorAll("#adminClassTabs .class-tab").forEach((tab) => {
@@ -1181,6 +783,80 @@
     };
 
     document.getElementById("autonomyCatalogList").innerHTML = renderList(autonomyList);
+    renderAdminSubmissions();
+    renderTeacherSettingsSection();
+  }
+
+  function formatSubmissionForGemCopy(sub) {
+    return [
+      `[학생] ${sub.studentId} ${sub.studentName}`,
+      `[활동명] ${sub.activityTitle}`,
+      `[시기/시간] ${sub.period || "미기재"}`,
+      `[역할] ${sub.role || "미기재"}`,
+      `[활동 동기 및 목표] ${sub.motivation || ""}`,
+      `[구체적 활동 내용] ${sub.content || ""}`,
+      `[배우고 느낀 점] ${sub.reflection || ""}`
+    ].join("\n");
+  }
+
+  function renderAdminSubmissions() {
+    const classLabelEl = document.getElementById("adminSubClassLabel");
+    const countEl = document.getElementById("adminSubCountBadge");
+    const listEl = document.getElementById("adminSubmissionsList");
+    if (!classLabelEl || !countEl || !listEl) return;
+
+    classLabelEl.textContent = `${ui.adminClassNum}반`;
+    const query = (ui.adminSubSearch || "").toLowerCase();
+
+    const filtered = state.submissions
+      .filter((s) => s.status !== "draft")
+      .filter((s) => {
+        const cls = parseClassFromStudentId(s.studentId) || s.classNum || null;
+        if (cls !== ui.adminClassNum) return false;
+        if (!query) return true;
+        return (
+          (s.studentId || "").toLowerCase().includes(query) ||
+          (s.studentName || "").toLowerCase().includes(query) ||
+          (s.activityTitle || "").toLowerCase().includes(query)
+        );
+      })
+      .sort((a, b) => (a.studentId || "").localeCompare(b.studentId || "", "ko"));
+
+    countEl.textContent = `${filtered.length}건`;
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<div class="muted-text">${ui.adminClassNum}반에 제출된 활동 기록이 없습니다.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map((sub) => {
+        const summary = [sub.role ? `[역할: ${sub.role}]` : "", sub.content || sub.motivation]
+          .filter(Boolean)
+          .join(" ");
+        return `
+          <div class="admin-sub-item">
+            <div class="admin-sub-top">
+              <div>
+                <strong>${escapeHtml(sub.studentId)} ${escapeHtml(sub.studentName)}</strong>
+                <span class="muted-text" style="margin-left:8px;">${escapeHtml(sub.activityTitle)}${
+                  sub.period ? ` (${escapeHtml(sub.period)})` : ""
+                }</span>
+              </div>
+              <div class="admin-sub-actions">
+                <button type="button" class="btn btn-outline btn-xs" data-detail-sub="${escapeHtml(sub.id)}">
+                  자세히 보기
+                </button>
+                <button type="button" class="btn btn-primary btn-xs" data-copy-sub="${escapeHtml(sub.id)}">
+                  내용 복사
+                </button>
+              </div>
+            </div>
+            <p class="my-record-preview">${escapeHtml(summary)}</p>
+          </div>
+        `;
+      })
+      .join("");
   }
 
   async function handleAdminAddActivity(e) {
@@ -1218,13 +894,14 @@
     }
   }
 
-  // ==================== 4. Settings & Backup Modal ====================
-  function openSettingsModal() {
+  // ==================== 4. Settings & Backup Section ====================
+  function renderTeacherSettingsSection() {
     const teacher = getCurrentTeacher();
     const isSheetAdmin = teacher?.username === "tony3120";
     const gasInput = document.getElementById("gasUrlInput");
     const saveGasBtn = document.getElementById("saveSecuritySyncBtn");
     const gasHint = document.getElementById("gasUrlAdminHint");
+    if (!gasInput || !saveGasBtn || !gasHint) return;
 
     gasInput.value = state.settings.gasUrl || "";
     gasInput.readOnly = !isSheetAdmin;
@@ -1236,12 +913,6 @@
 
     document.getElementById("exportJsonBtn").classList.toggle("is-hidden", !isSheetAdmin);
     document.getElementById("importJsonLabel").classList.toggle("is-hidden", !isSheetAdmin);
-
-    document.getElementById("settingsModal").classList.remove("is-hidden");
-  }
-
-  function closeSettingsModal() {
-    document.getElementById("settingsModal").classList.add("is-hidden");
   }
 
   function downloadFile(filename, content, mimeType) {
@@ -1343,7 +1014,6 @@
         ui.competencyOptionsBySub = {};
         ui.selectedCompetencyBySub = {};
         switchMode(ui.mode);
-        closeSettingsModal();
         showToast("백업 데이터를 성공적으로 불러왔습니다.", "success");
       } catch (err) {
         showToast(err.message || "파일을 읽는 중 오류가 발생했습니다.", "warning");
@@ -1354,15 +1024,14 @@
     reader.readAsText(file, "utf-8");
   }
 
-  // ==================== 5. Detail Modal & Saengibu Guide Modal ====================
+  // ==================== 5. Detail Modal ====================
   function openSubmissionDetailModal(subId) {
-    const st = getSelectedStudentObj();
-    const sub = st?.submissions.find((s) => s.id === subId);
+    const sub = state.submissions.find((s) => s.id === subId);
     if (!sub) return;
 
     ui.detailModalSubId = sub.id;
     document.getElementById("detailModalTitle").textContent = sub.activityTitle;
-    document.getElementById("detailModalMeta").textContent = `${st.studentId} ${st.studentName} · ${
+    document.getElementById("detailModalMeta").textContent = `${sub.studentId} ${sub.studentName} · ${
       AREA_META[sub.area]?.label || sub.area
     } · ${sub.period || "시기 미기재"}`;
 
@@ -1385,90 +1054,12 @@
       </div>
     `;
 
-    const isSelected = ui.selectedSubmissionIds.has(sub.id);
-    document.getElementById("detailModalToggleSelectBtn").textContent = isSelected
-      ? "이 활동 선택 해제"
-      : "이 활동 선택하기";
     document.getElementById("submissionDetailModal").classList.remove("is-hidden");
   }
 
   function closeSubmissionDetailModal() {
     ui.detailModalSubId = null;
     document.getElementById("submissionDetailModal").classList.add("is-hidden");
-  }
-
-  function openGuideModal() {
-    document.getElementById("guideTitleInput").value = state.guide?.title || "";
-    document.getElementById("guideTextInput").value = state.guide?.text || "";
-    document.getElementById("guideForbiddenInput").value = state.guide?.forbiddenWords || "";
-    document.getElementById("guideModal").classList.remove("is-hidden");
-  }
-
-  function closeGuideModal() {
-    document.getElementById("guideModal").classList.add("is-hidden");
-  }
-
-  function loadScriptOnce(src) {
-    return new Promise((resolve, reject) => {
-      if (document.querySelector(`script[src="${src}"]`)) {
-        resolve();
-        return;
-      }
-      const s = document.createElement("script");
-      s.src = src;
-      s.onload = resolve;
-      s.onerror = () => reject(new Error("PDF 분석 라이브러리를 불러오지 못했습니다."));
-      document.head.appendChild(s);
-    });
-  }
-
-  async function extractTextFromPdf(arrayBuffer) {
-    await loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js");
-    if (!global.pdfjsLib) throw new Error("PDF 분석 도구를 사용할 수 없습니다.");
-    global.pdfjsLib.GlobalWorkerOptions.workerSrc =
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-    const pdf = await global.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-    const pages = [];
-    for (let i = 1; i <= pdf.numPages; i++) {
-      const page = await pdf.getPage(i);
-      const content = await page.getTextContent();
-      pages.push(content.items.map((it) => it.str).join(" "));
-    }
-    return pages.join("\n\n").trim();
-  }
-
-  async function handleGuideFileUpload(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const ext = file.name.split(".").pop().toLowerCase();
-    try {
-      if (["txt", "md", "csv"].includes(ext)) {
-        const text = await file.text();
-        document.getElementById("guideTitleInput").value = file.name.replace(/\.[^.]+$/, "");
-        document.getElementById("guideTextInput").value = text.trim();
-        showToast("가이드 텍스트 파일을 불러왔습니다. [가이드 저장 및 적용]을 눌러주세요.", "success");
-      } else if (ext === "pdf") {
-        showToast("PDF 파일에서 텍스트를 추출하는 중입니다...");
-        const buf = await file.arrayBuffer();
-        const extracted = await extractTextFromPdf(buf);
-        if (!extracted) {
-          throw new Error("스캔된 이미지 PDF이거나 텍스트를 추출할 수 없습니다. 본문을 복사해 붙여넣어 주세요.");
-        }
-        document.getElementById("guideTitleInput").value = file.name.replace(/\.[^.]+$/, "");
-        document.getElementById("guideTextInput").value = extracted;
-        showToast("PDF 가이드 내용을 추출했습니다. 내용을 확인한 뒤 [가이드 저장 및 적용]을 눌러주세요.", "success");
-      } else {
-        showToast(
-          "HWP/DOCX 문서는 브라우저에서 직접 읽을 수 없습니다. 문서를 열어 전체 복사(Ctrl+A, Ctrl+C) 후 아래 입력창에 붙여넣어 주세요.",
-          "warning"
-        );
-      }
-    } catch (err) {
-      showToast(err.message || "파일을 처리하는 중 오류가 발생했습니다.", "warning");
-    } finally {
-      e.target.value = "";
-    }
   }
 
   // ==================== Event Wiring ====================
@@ -1638,98 +1229,6 @@
       }
     });
 
-    // Teacher class filter, search & area filter
-    document.getElementById("teacherClassFilter").addEventListener("change", (e) => {
-      ui.teacherClassFilter = e.target.value;
-      renderTeacherView();
-    });
-
-    document.getElementById("teacherStudentSearch").addEventListener("input", (e) => {
-      ui.teacherSearchQuery = e.target.value.trim();
-      renderTeacherView();
-    });
-
-    // Teacher student selection
-    document.getElementById("teacherStudentList").addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-student-key]");
-      if (!btn) return;
-      ui.selectedStudentKey = btn.dataset.studentKey;
-      ui.selectedSubmissionIds.clear();
-      document.getElementById("draftOutputTextarea").value = "";
-      document.getElementById("draftNoticeBar").classList.add("is-hidden");
-      renderTeacherView();
-    });
-
-    // Teacher STEP 1: card selection & detail modal
-    document.getElementById("teacherActivitiesContainer").addEventListener("click", (e) => {
-      const detailBtn = e.target.closest("[data-detail-sub]");
-      if (detailBtn) {
-        openSubmissionDetailModal(detailBtn.dataset.detailSub);
-        return;
-      }
-
-      // 요약 영역이나 역량 입력 영역 클릭 시 카드 체크박스 토글 방지
-      if (e.target.closest(".per-act-comp-box") || e.target.closest(".submission-summary-row")) {
-        return;
-      }
-
-      const card = e.target.closest("[data-sub-card]");
-      if (!card) return;
-      const subId = card.dataset.subCard;
-      if (ui.selectedSubmissionIds.has(subId)) {
-        ui.selectedSubmissionIds.delete(subId);
-      } else {
-        ui.selectedSubmissionIds.add(subId);
-      }
-      renderTeacherWorkspace();
-    });
-
-    document.getElementById("teacherActivitiesContainer").addEventListener("input", (e) => {
-      const directInput = e.target.closest("[data-direct-comp-sub]");
-      if (!directInput) return;
-      const subId = directInput.dataset.directCompSub;
-      const val = directInput.value;
-      ui.customCompetencyBySub[subId] = val;
-      if (val.trim()) {
-        delete ui.selectedCompetencyBySub[subId];
-        ui.selectedSubmissionIds.add(subId);
-        const card = directInput.closest("[data-sub-card]");
-        if (card) {
-          card.classList.add("is-checked");
-          const cb = card.querySelector("[data-sub-checkbox]");
-          if (cb) cb.checked = true;
-          card.querySelectorAll(".per-act-comp-option.is-selected").forEach((b) => b.classList.remove("is-selected"));
-        }
-      }
-      updateTeacherSelectionSummary();
-      renderSelectedPairsSummary();
-    });
-
-    document.getElementById("teacherActivitiesContainer").addEventListener("change", (e) => {
-      const cb = e.target.closest("[data-sub-checkbox]");
-      if (!cb) return;
-      const subId = cb.dataset.subCheckbox;
-      if (cb.checked) {
-        ui.selectedSubmissionIds.add(subId);
-      } else {
-        ui.selectedSubmissionIds.delete(subId);
-      }
-      renderTeacherWorkspace();
-    });
-
-    document.getElementById("selectAllActivitiesBtn").addEventListener("click", () => {
-      const st = getSelectedStudentObj();
-      if (!st) return;
-      ui.selectedSubmissionIds.clear();
-      st.submissions.forEach((s) => ui.selectedSubmissionIds.add(s.id));
-      renderTeacherWorkspace();
-    });
-
-    document.getElementById("clearSelectedActivitiesBtn").addEventListener("click", () => {
-      ui.selectedSubmissionIds.clear();
-      renderTeacherWorkspace();
-    });
-
     // Teacher Auth (Login / Logout)
     document.getElementById("teacherLoginForm").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -1748,7 +1247,7 @@
       persistSessionTeacherId(teacher.id);
       document.getElementById("loginPasswordInput").value = "";
       updateAiStatusUI();
-      switchMode(ui.mode === "student" ? "teacher" : ui.mode);
+      switchMode("activities");
       showToast(`${teacher.name}으로 로그인했습니다.`, "success");
     });
 
@@ -1762,52 +1261,6 @@
       showToast("로그아웃되었습니다.");
     });
 
-    // Teacher STEP 2 & 3: generate, edit, copy, save draft
-    document.getElementById("generateDraftBtn").addEventListener("click", handleGenerateDraft);
-    document.getElementById("regenerateDraftBtn").addEventListener("click", handleGenerateDraft);
-    document.getElementById("draftOutputTextarea").addEventListener("input", updateDraftStatsAndGuardrails);
-
-    document.getElementById("copyDraftBtn").addEventListener("click", async () => {
-      const text = document.getElementById("draftOutputTextarea").value.trim();
-      const ok = await copyToClipboard(text);
-      showToast(ok ? "생기부 초안을 클립보드에 복사했습니다." : "복사에 실패했습니다.", ok ? "success" : "warning");
-    });
-
-    document.getElementById("saveDraftBtn").addEventListener("click", handleSaveDraft);
-
-    document.getElementById("savedDraftsList").addEventListener("click", async (e) => {
-      const loadBtn = e.target.closest("[data-load-draft]");
-      if (loadBtn) {
-        const draft = state.drafts.find((d) => d.id === loadBtn.dataset.loadDraft);
-        if (draft) {
-          document.getElementById("draftOutputTextarea").value = draft.text;
-          const notice = document.getElementById("draftNoticeBar");
-          notice.classList.remove("is-hidden");
-          notice.textContent = `저장된 초안 불러옴 · 강조 역량: [${draft.competencyName}]`;
-          updateDraftStatsAndGuardrails();
-          showToast("저장된 초안을 편집창에 불러왔습니다.");
-        }
-        return;
-      }
-
-      const copyBtn = e.target.closest("[data-copy-draft]");
-      if (copyBtn) {
-        const draft = state.drafts.find((d) => d.id === copyBtn.dataset.copyDraft);
-        if (draft && (await copyToClipboard(draft.text))) {
-          showToast("저장된 초안을 복사했습니다.", "success");
-        }
-        return;
-      }
-
-      const delBtn = e.target.closest("[data-delete-draft]");
-      if (delBtn) {
-        state.drafts = state.drafts.filter((d) => d.id !== delBtn.dataset.deleteDraft);
-        saveState();
-        renderTeacherView();
-        showToast("저장된 초안을 삭제했습니다.");
-      }
-    });
-
     document.getElementById("adminClassTabs").addEventListener("click", (e) => {
       const tab = e.target.closest("[data-class-num]");
       if (!tab) return;
@@ -1815,9 +1268,33 @@
       renderAdminCatalog();
     });
 
+    document.getElementById("adminSubmissionSearch").addEventListener("input", (e) => {
+      ui.adminSubSearch = e.target.value.trim();
+      renderAdminSubmissions();
+    });
+
     document.getElementById("adminAddActivityForm").addEventListener("submit", handleAdminAddActivity);
 
-    document.getElementById("activitiesView").addEventListener("click", (e) => {
+    document.getElementById("activitiesView").addEventListener("click", async (e) => {
+      const detailBtn = e.target.closest("[data-detail-sub]");
+      if (detailBtn) {
+        openSubmissionDetailModal(detailBtn.dataset.detailSub);
+        return;
+      }
+
+      const copySubBtn = e.target.closest("[data-copy-sub]");
+      if (copySubBtn) {
+        const sub = state.submissions.find((s) => s.id === copySubBtn.dataset.copySub);
+        if (sub) {
+          const ok = await copyToClipboard(formatSubmissionForGemCopy(sub));
+          showToast(
+            ok ? `${sub.studentName} 학생의 활동 내용을 복사했습니다. Gemini 젬에 붙여넣으세요.` : "복사에 실패했습니다.",
+            ok ? "success" : "warning"
+          );
+        }
+        return;
+      }
+
       const promoteBtn = e.target.closest("[data-promote-act]");
       if (promoteBtn) {
         const act = state.activities.find((a) => a.id === promoteBtn.dataset.promoteAct);
@@ -1843,18 +1320,9 @@
       }
     });
 
-    // Settings Modal
-    document.getElementById("openSettingsBtn").addEventListener("click", openSettingsModal);
+    // Status Pill -> open Teacher Page
     document.getElementById("aiStatusPill").addEventListener("click", () => {
-      if (!getCurrentTeacher()) {
-        switchMode("teacher");
-      } else {
-        openSettingsModal();
-      }
-    });
-    document.getElementById("closeSettingsModalBtn").addEventListener("click", closeSettingsModal);
-    document.getElementById("settingsModal").addEventListener("click", (e) => {
-      if (e.target.id === "settingsModal") closeSettingsModal();
+      switchMode("activities");
     });
 
     document.getElementById("saveSecuritySyncBtn").addEventListener("click", () => {
@@ -1878,44 +1346,15 @@
     document.getElementById("submissionDetailModal").addEventListener("click", (e) => {
       if (e.target.id === "submissionDetailModal") closeSubmissionDetailModal();
     });
-    document.getElementById("detailModalToggleSelectBtn").addEventListener("click", () => {
+    document.getElementById("detailModalCopySubBtn").addEventListener("click", async () => {
       if (!ui.detailModalSubId) return;
-      if (ui.selectedSubmissionIds.has(ui.detailModalSubId)) {
-        ui.selectedSubmissionIds.delete(ui.detailModalSubId);
-      } else {
-        ui.selectedSubmissionIds.add(ui.detailModalSubId);
-      }
-      renderTeacherWorkspace();
-      closeSubmissionDetailModal();
-    });
-
-    // Guide Modal events
-    document.getElementById("openGuideModalBtn").addEventListener("click", openGuideModal);
-    document.getElementById("closeGuideModalBtn").addEventListener("click", closeGuideModal);
-    document.getElementById("guideModal").addEventListener("click", (e) => {
-      if (e.target.id === "guideModal") closeGuideModal();
-    });
-    document.getElementById("guideFileInput").addEventListener("change", handleGuideFileUpload);
-    document.getElementById("resetDefaultGuideBtn").addEventListener("click", () => {
-      document.getElementById("guideTitleInput").value = DEFAULT_GUIDE.title;
-      document.getElementById("guideTextInput").value = DEFAULT_GUIDE.text;
-      document.getElementById("guideForbiddenInput").value = DEFAULT_GUIDE.forbiddenWords;
-      showToast("기본 교육부 가이드를 불러왔습니다. [가이드 저장 및 적용]을 눌러 확정하세요.");
-    });
-    document.getElementById("saveGuideBtn").addEventListener("click", () => {
-      state.guide = {
-        title: document.getElementById("guideTitleInput").value.trim() || "교사 지정 생기부 가이드",
-        text: document.getElementById("guideTextInput").value.trim(),
-        forbiddenWords: document.getElementById("guideForbiddenInput").value.trim()
-      };
-      saveState();
-      updateGuideBadgeUI();
-      updateDraftStatsAndGuardrails();
-      closeGuideModal();
-      showToast("생기부 작성 가이드가 저장되어 초안 작성·점검에 적용됩니다.", "success");
-      if (state.settings.gasUrl) {
-        postToGas("saveGuide", state.guide).catch(() => {});
-      }
+      const sub = state.submissions.find((s) => s.id === ui.detailModalSubId);
+      if (!sub) return;
+      const ok = await copyToClipboard(formatSubmissionForGemCopy(sub));
+      showToast(
+        ok ? `${sub.studentName} 학생의 활동 내용을 복사했습니다. Gemini 젬에 붙여넣으세요.` : "복사에 실패했습니다.",
+        ok ? "success" : "warning"
+      );
     });
   }
 
@@ -1923,7 +1362,6 @@
   document.addEventListener("DOMContentLoaded", () => {
     bindEvents();
     updateAiStatusUI();
-    updateGuideBadgeUI();
     switchMode("student");
     if (state.settings.gasUrl) {
       syncFromGas({ silent: true });
