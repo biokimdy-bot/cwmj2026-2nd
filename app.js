@@ -898,6 +898,10 @@
   function renderTeacherSettingsSection() {
     const teacher = getCurrentTeacher();
     const isSheetAdmin = teacher?.username === "tony3120";
+    const syncCard = document.getElementById("adminSyncBackupCard");
+    if (syncCard) {
+      syncCard.classList.toggle("is-hidden", !isSheetAdmin);
+    }
     const gasInput = document.getElementById("gasUrlInput");
     const saveGasBtn = document.getElementById("saveSecuritySyncBtn");
     const gasHint = document.getElementById("gasUrlAdminHint");

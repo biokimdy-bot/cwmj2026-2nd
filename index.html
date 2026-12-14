@@ -349,24 +349,28 @@
       <!-- ==================== 2. 교사용 페이지 ==================== -->
       <section id="activitiesView" class="view-section" aria-labelledby="activitiesViewHeading">
         <div id="adminContentPanel" class="activities-admin-layout">
-          <!-- Gemini 젬 바로가기 카드 -->
+          <!-- Gemini 젬 바로가기 + CSV 내보내기 통합 카드 -->
           <div class="card gem-banner-card">
             <div class="gem-banner-info">
-              <span class="eyebrow">GEMINI GEM</span>
+              <span class="eyebrow">GEMINI GEM &amp; CSV</span>
               <h2 class="card-title" style="margin-bottom:4px;">생기부 작성 전용 Gemini 젬 열기</h2>
               <p class="card-desc" style="margin:0;">
-                아래에서 학생이 제출한 활동 내용을 <strong>내용 복사</strong>한 뒤, Gemini 젬을 새 창으로 열어 바로 붙여넣어 활용하세요.
-                <span class="muted-text">(보안 정책상 Gemini 젬은 새 창으로 열립니다.)</span>
+                <strong>1) [학생 활동 CSV 내보내기]</strong>를 눌러 파일을 다운받으신 뒤,
+                <strong>2) [Gemini 젬 새 창으로 열기]</strong> 링크에 들어가 다운받은 파일을 업로드해 주세요.
+                <span class="muted-text">(아래에서 학생별 [내용 복사]도 가능합니다.)</span>
               </p>
             </div>
-            <a
-              href="https://gemini.google.com/gem/1ic8HZWi6Jv7UxqyKuvbMQ-RzaZEi0ZRM?usp=sharing"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="btn btn-primary btn-lg gem-open-btn"
-            >
-              ✨ Gemini 젬 새 창으로 열기 ↗
-            </a>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex-shrink:0;">
+              <button type="button" id="exportCsvBtn" class="btn btn-outline btn-lg">학생 활동 CSV 내보내기</button>
+              <a
+                href="https://gemini.google.com/gem/1ic8HZWi6Jv7UxqyKuvbMQ-RzaZEi0ZRM?usp=sharing"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-primary btn-lg gem-open-btn"
+              >
+                ✨ Gemini 젬 새 창으로 열기 ↗
+              </a>
+            </div>
           </div>
 
           <div class="card">
@@ -454,12 +458,12 @@
             <div id="adminSubmissionsList" class="admin-sub-list"></div>
           </div>
 
-          <!-- 구글 시트 연동 · 데이터 백업 관리 (교사용 페이지 내장) -->
-          <div class="card">
+          <!-- 구글 시트 연동 · 데이터 백업 관리 (관리자 tony3120 전용) -->
+          <div id="adminSyncBackupCard" class="card is-hidden">
             <div class="card-header" style="margin-bottom:14px;">
               <div>
-                <span class="eyebrow">SYNC &amp; BACKUP</span>
-                <h3 class="card-title" style="font-size:17px;">구글 시트 연동 · 파일 내보내기</h3>
+                <span class="eyebrow">ADMIN SYNC &amp; BACKUP</span>
+                <h3 class="card-title" style="font-size:17px;">구글 시트 연동 · 전체 백업 (관리자 전용)</h3>
                 <p id="gasUrlAdminHint" class="card-desc">
                   관리자(tony3120) 계정으로 로그인한 경우에만 시트 URL을 수정할 수 있습니다.
                 </p>
@@ -479,7 +483,6 @@
             <div class="modal-inline-actions" style="flex-wrap:wrap;gap:8px;">
               <button type="button" id="saveSecuritySyncBtn" class="btn btn-primary btn-sm">시트 URL 저장</button>
               <button type="button" id="syncFromSheetBtn" class="btn btn-outline btn-sm">구글 시트에서 새로고침</button>
-              <button type="button" id="exportCsvBtn" class="btn btn-outline btn-sm">학생 활동 CSV 내보내기</button>
               <button type="button" id="exportJsonBtn" class="btn btn-outline btn-sm">전체 데이터 JSON 백업</button>
               <label id="importJsonLabel" class="btn btn-outline btn-sm file-btn">
                 JSON 백업 불러오기
