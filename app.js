@@ -213,6 +213,50 @@
     return found;
   }
 
+  // 학생 + 활동 하나당 기록 1건 (활동별 임시저장의 기준)
+  function findMyRecordForActivity(studentId, activityId) {
+    if (!studentId || !activityId) return null;
+    const matches = state.submissions.filter(
+      (s) => s.studentId === studentId && s.activityId === activityId
+    );
+    if (matches.length === 0) return null;
+    matches.sort((a, b) =>
+      String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""))
+    );
+    return matches[0];
+  }
+
+  function readStudentFormFields() {
+    const v = (id) => document.getElementById(id).value.trim();
+    return {
+      period: v("activityPeriodInput"),
+      role: v("activityRoleInput"),
+      motivation: v("activityMotivationInput"),
+      content: v("activityContentInput"),
+      reflection: v("activityReflectionInput")
+    };
+  }
+
+  function writeStudentFormFields(rec) {
+    const r = rec || {};
+    document.getElementById("activityPeriodInput").value = r.period || "";
+    document.getElementById("activityRoleInput").value = r.role || "";
+    document.getElementById("activityMotivationInput").value = r.motivation || "";
+    document.getElementById("activityContentInput").value = r.content || "";
+    document.getElementById("activityReflectionInput").value = r.reflection || "";
+  }
+
+  // 현재 폼 내용이 저장된 기록(또는 빈 폼)과 달라졌는지
+  function isStudentFormDirty() {
+    const cur = readStudentFormFields();
+    const base = ui.editingStudentSubId
+      ? state.submissions.find((s) => s.id === ui.editingStudentSubId) || {}
+      : {};
+    return ["period", "role", "motivation", "content", "reflection"].some(
+      (k) => (cur[k] || "") !== String(base[k] || "").trim()
+    );
+  }
+
   function getStudentKey(sub) {
     return `${(sub.studentId || "").trim()}__${(sub.studentName || "").trim()}`;
   }
@@ -250,6 +294,22 @@
     });
     if (!res.ok) throw new Error(`시트 저장 오류 (${res.status})`);
     return res.json().catch(() => ({ ok: true }));
+  }
+
+  // 구글 시트에서 행 삭제. 실패하면 새로고침 때 다시 살아나므로 반드시 알려준다.
+  async function deleteInSheet(action, payload) {
+    try {
+      const res = await postToGas(action, payload);
+      if (res && res.ok === false) {
+        throw new Error(res.error || "Apps Script가 삭제 요청을 처리하지 못했습니다.");
+      }
+      showToast("구글 시트에서도 삭제되었습니다.", "success");
+    } catch (err) {
+      showToast(
+        `구글 시트 삭제 실패: ${err.message} (Apps Script에 ${action} 처리가 추가·재배포되었는지 확인해 주세요)`,
+        "warning"
+      );
+    }
   }
 
   async function syncFromGas(options = {}) {
@@ -339,6 +399,7 @@
   function renderStudentAreaActivities() {
     const grid = document.getElementById("studentActivityGrid");
     const detectedClass = getDetectedStudentClass();
+    const loggedStudent = getCurrentStudent();
 
     const detectedBadge = document.getElementById("detectedClassBadge");
     const sortHint = document.getElementById("studentActivitySortHint");
@@ -379,6 +440,12 @@
           const originLabel = act.origin === "student" ? "학생 추가" : "교사 지정";
           const originClass = act.origin === "student" ? "student" : "teacher";
           const classLabel = act.classNum ? `${act.classNum}반` : "공통";
+          const myRec = loggedStudent ? findMyRecordForActivity(loggedStudent.studentId, act.id) : null;
+          const recBadge = myRec
+            ? myRec.status === "draft"
+              ? `<span class="status-badge-draft">임시저장</span>`
+              : `<span class="status-badge-submitted">제출완료</span>`
+            : "";
 
           return `
             <button type="button" class="activity-option-card is-my-class ${
@@ -387,6 +454,7 @@
               <div class="activity-option-top">
                 <span class="activity-option-title">${escapeHtml(act.title)}</span>
                 <div style="display:flex;gap:4px;flex-shrink:0;">
+                  ${recBadge}
                   <span class="class-badge-mini">${escapeHtml(classLabel)}</span>
                   <span class="origin-tag ${originClass}">${originLabel}</span>
                 </div>
@@ -587,11 +655,7 @@
     ui.editingStudentSubId = sub.id;
     ui.studentArea = "autonomy";
     ui.selectedStudentActivityId = sub.activityId || null;
-    document.getElementById("activityPeriodInput").value = sub.period || "";
-    document.getElementById("activityRoleInput").value = sub.role || "";
-    document.getElementById("activityMotivationInput").value = sub.motivation || "";
-    document.getElementById("activityContentInput").value = sub.content || "";
-    document.getElementById("activityReflectionInput").value = sub.reflection || "";
+    writeStudentFormFields(sub);
     renderStudentView();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -624,9 +688,12 @@
       return;
     }
 
-    const existing = ui.editingStudentSubId
+    // 같은 활동의 기록만 덮어쓴다. 다른 활동이면 별도 기록으로 저장(활동별 임시저장)
+    let existing = ui.editingStudentSubId
       ? state.submissions.find((s) => s.id === ui.editingStudentSubId && s.studentId === studentId)
       : null;
+    if (existing && existing.activityId !== chosenActivity.id) existing = null;
+    if (!existing) existing = findMyRecordForActivity(studentId, chosenActivity.id);
 
     const nowIso = new Date().toISOString();
     const submission = {
@@ -1169,8 +1236,27 @@
     document.getElementById("studentActivityGrid").addEventListener("click", (e) => {
       const card = e.target.closest("[data-act-id]");
       if (!card) return;
-      ui.selectedStudentActivityId = card.dataset.actId;
-      renderStudentAreaActivities();
+      const nextId = card.dataset.actId;
+      if (nextId === ui.selectedStudentActivityId) return;
+      const student = getCurrentStudent();
+
+      if (ui.selectedStudentActivityId && isStudentFormDirty()) {
+        if (!confirm("저장하지 않은 내용이 있습니다. 다른 활동으로 바꾸면 사라집니다.\n(현재 활동은 [임시저장]을 먼저 눌러 주세요) 계속할까요?")) return;
+      }
+
+      ui.selectedStudentActivityId = nextId;
+      const rec = student ? findMyRecordForActivity(student.studentId, nextId) : null;
+      if (rec) {
+        ui.editingStudentSubId = rec.id;
+        writeStudentFormFields(rec);
+        showToast(
+          rec.status === "draft" ? "이 활동의 임시저장 내용을 불러왔습니다." : "이 활동의 제출 기록을 불러왔습니다."
+        );
+      } else {
+        ui.editingStudentSubId = null;
+        writeStudentFormFields(null);
+      }
+      renderStudentView();
     });
 
     // Student custom activity toggle & add
@@ -1230,6 +1316,9 @@
         saveState();
         renderStudentView();
         showToast("작성한 활동 기록을 삭제했습니다.");
+        if (state.settings.gasUrl) {
+          deleteInSheet("deleteSubmission", { id: sub.id, studentId: sub.studentId, activityId: sub.activityId });
+        }
       }
     });
 
@@ -1317,10 +1406,19 @@
         const targetAct = state.activities.find((a) => a.id === delBtn.dataset.deleteAct);
         const titleLabel = targetAct ? `'${targetAct.title}'` : "이";
         if (!confirm(`${titleLabel} 활동을 정말 삭제할까요? 삭제 후에는 되돌릴 수 없습니다.`)) return;
-        state.activities = state.activities.filter((a) => a.id !== delBtn.dataset.deleteAct);
+        const delId = delBtn.dataset.deleteAct;
+        state.activities = state.activities.filter((a) => a.id !== delId);
         saveState();
         renderAdminCatalog();
         showToast("활동 목록에서 삭제했습니다.");
+        if (state.settings.gasUrl) {
+          await deleteInSheet("deleteActivity", {
+            id: delId,
+            title: targetAct?.title || "",
+            classNum: targetAct?.classNum ?? null,
+            area: targetAct?.area || ""
+          });
+        }
       }
     });
 
